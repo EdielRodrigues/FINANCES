@@ -816,7 +816,7 @@
             const d=new Date(`${c.nextClosingDate}T12:00:00`);
             if(!Number.isNaN(d.getTime())) closeDate=d;
           }
-          const days=Math.ceil((closeDate-now)/86400000);
+          const days=Math.round((Date.UTC(closeDate.getFullYear(),closeDate.getMonth(),closeDate.getDate())-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/86400000);
           let status='ok',label='Em dia';
           if(total>0 && days<0){status='overdue';label='Vencido';}
           else if(total>0){status='open';label='Em aberto';}
@@ -932,7 +932,13 @@
             const p=digits.length===10||digits.length===11?'55'+digits:digits;
             if(!/^55\d{10,11}$/.test(p))return toast('Confira o telefone do cliente.');
             const inf=monthlyInfo(c);
-            const msg=`Olá, ${c.name}! Seu acerto mensal está em ${moneyText(inf.total)}. Fechamento dia ${c.closingDay||30}.`;
+            const issued=new Date().toLocaleDateString('pt-BR');
+            const due=inf.closeDate.toLocaleDateString('pt-BR');
+            const late=inf.total>0?Math.max(0,-inf.days):0;
+            const situation=inf.total<=0?'Sem saldo em aberto':late>0?`Vencido há ${late} dia(s)`:inf.days===0?'Vence hoje':`Faltam ${inf.days} dia(s) para vencer`;
+            const orders=[...inf.entries].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+            const details=orders.length?orders.map((e,i)=>`${i+1}. ${e.description||'Pedido'}\n   Data da fatura: ${brDate(e.date)}\n   Valor: ${moneyText(e.value)}`).join('\n\n'):'Nenhuma fatura em aberto.';
+            const msg=[`📋 *COBRANÇA MENSAL*`,`Olá, ${c.name}! Segue o detalhamento do seu acerto mensal.`,`━━━━━━━━━━━━━━━━`,`*Cliente:* ${c.name}`,`*Emissão:* ${issued}`,`*Fechamento mensal:* dia ${c.closingDay||30}`,`*Data de vencimento:* ${due}`,`━━━━━━━━━━━━━━━━`,`*FATURAS EM ABERTO*`,details,`━━━━━━━━━━━━━━━━`,`*Total a pagar: ${moneyText(inf.total)}*`,`*Situação:* ${situation}`,`*Dias de atraso:* ${late}`,`━━━━━━━━━━━━━━━━`,`Obrigado pela preferência!`].join('\n');
             window.location.href=`intent://send?phone=${p}&text=${encodeURIComponent(msg)}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end`;
           });
           document.querySelectorAll('.monthly-delete').forEach(b=>b.onclick=async()=>{
