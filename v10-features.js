@@ -928,10 +928,12 @@
           document.querySelectorAll('.monthly-edit').forEach(b=>b.onclick=()=>monthlyClientsModal(b.dataset.id));
           document.querySelectorAll('.monthly-wa').forEach(b=>b.onclick=()=>{
             const c=allClients.find(x=>x.id===b.dataset.id); if(!c)return;
-            const p=String(c.phone||'').replace(/\D/g,'');
+            const digits=String(c.phone||'').replace(/\D/g,'');
+            const p=digits.length===10||digits.length===11?'55'+digits:digits;
+            if(!/^55\d{10,11}$/.test(p))return toast('Confira o telefone do cliente.');
             const inf=monthlyInfo(c);
             const msg=`Olá, ${c.name}! Seu acerto mensal está em ${moneyText(inf.total)}. Fechamento dia ${c.closingDay||30}.`;
-            window.open(`https://wa.me/55${p}?text=${encodeURIComponent(msg)}`,'_blank');
+            window.location.href=`intent://send?phone=${p}&text=${encodeURIComponent(msg)}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end`;
           });
           document.querySelectorAll('.monthly-delete').forEach(b=>b.onclick=async()=>{
             const c=allClients.find(x=>x.id===b.dataset.id); if(!c)return;
@@ -1063,7 +1065,8 @@
           <section class="monthly-settlement-section">
             <div class="monthly-section-head"><div><b>💰 Fechamentos / pagamentos</b><small>Histórico dos acertos já recebidos.</small></div><span>${client.settlements.length}</span></div>
             <div class="monthly-settlement-list">${client.settlements.length?client.settlements.map(s=>`
-              <article class="monthly-settlement-card">
+              <article class="monthly-settlement-card" style="position:relative;padding-right:48px">
+                <button type="button" class="monthly-settlement-delete" data-id="${esc(s.id)}" aria-label="Excluir fechamento" title="Excluir fechamento" style="position:absolute;top:6px;right:6px;width:36px;min-width:0;min-height:0;height:36px;padding:0;border:0;background:transparent;color:#ff6578;font-size:20px;line-height:1;box-shadow:none">×</button>
                 <div><b>${moneyText(s.value)}</b><small>Recebido em ${brDate(s.date)}</small><small>${(s.entries||[]).length} pedido(s) • ID ${esc(s.id)}</small></div>
               </article>`).join(''):'<div class="empty-state">Nenhum fechamento recebido ainda.</div>'}</div>
           </section>
@@ -1139,6 +1142,34 @@
 
           monthlyClientDetails(client.id);
           toast('Pedido removido do aberto, mas preservado no histórico.');
+        });
+
+        document.querySelectorAll('.monthly-settlement-delete').forEach(b=>b.onclick=async()=>{
+          const current=mine(state.monthlyClients).find(c=>c.id===client.id);
+          if(!current)return;
+          const settlements=Array.isArray(current.settlements)?current.settlements:[];
+          const target=settlements.find(s=>String(s.id)===b.dataset.id);
+          if(!target)return;
+          if(!confirm(`Excluir do histórico o fechamento de ${moneyText(target.value)}? Os lançamentos financeiros não serão estornados.`))return;
+          if(!cloudReady || !uid())return toast('Conecte-se ao Firebase para excluir o histórico.');
+          const remaining=settlements.filter(s=>String(s.id)!==b.dataset.id);
+          const removedIds=new Set((target.entries||[]).filter(e=>e?.id).map(e=>String(e.id)));
+          const protectedIds=new Set([...(current.entries||[]),...remaining.flatMap(s=>s.entries||[])].filter(e=>e?.id).map(e=>String(e.id)));
+          const history=(current.orderHistory||[]).filter(h=>protectedIds.has(String(h.id)) || !(String(h.settlementId)===b.dataset.id || removedIds.has(String(h.id))));
+          b.disabled=true;
+          try{
+            const changes={settlements:remaining,orderHistory:history,updatedAt:Date.now()};
+            await cloudDb.ref(`finance/${uid()}/v10/monthlyClients/${current.id}`).update(changes);
+            const latest=mine(state.monthlyClients).find(c=>c.id===current.id);
+            if(latest)Object.assign(latest,changes);
+            saveLocal('monthlyClients');
+            addAudit('Excluiu fechamento do histórico mensal',current.id);
+            monthlyClientDetails(current.id);
+            toast('Fechamento excluído do histórico.');
+          }catch(err){
+            b.disabled=false;
+            toast('Não foi possível excluir o fechamento. Tente novamente.');
+          }
         });
 
         $('monthlyBack').onclick=()=>monthlyClientsModal();
