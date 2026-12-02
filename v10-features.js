@@ -935,10 +935,26 @@
             const issued=new Date().toLocaleDateString('pt-BR');
             const due=inf.closeDate.toLocaleDateString('pt-BR');
             const late=inf.total>0?Math.max(0,-inf.days):0;
-            const situation=inf.total<=0?'Sem saldo em aberto':late>0?`Vencido há ${late} dia(s)`:inf.days===0?'Vence hoje':`Faltam ${inf.days} dia(s) para vencer`;
+            const situation=inf.total<=0?'🟢 Sem saldo em aberto':late>0?'🔴 Em atraso':inf.days===0?'🟡 Vence hoje':'🟢 Dentro do prazo';
+            const daysText=late>0?`${late} ${late===1?'dia':'dias'}`:'0 dias';
             const orders=[...inf.entries].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
-            const details=orders.length?orders.map((e,i)=>`${i+1}. ${e.description||'Pedido'}\n   Data da fatura: ${brDate(e.date)}\n   Valor: ${moneyText(e.value)}`).join('\n\n'):'Nenhuma fatura em aberto.';
-            const msg=[`📋 *COBRANÇA MENSAL*`,`Olá, ${c.name}! Segue o detalhamento do seu acerto mensal.`,`━━━━━━━━━━━━━━━━`,`*Cliente:* ${c.name}`,`*Emissão:* ${issued}`,`*Fechamento mensal:* dia ${c.closingDay||30}`,`*Data de vencimento:* ${due}`,`━━━━━━━━━━━━━━━━`,`*FATURAS EM ABERTO*`,details,`━━━━━━━━━━━━━━━━`,`*Total a pagar: ${moneyText(inf.total)}*`,`*Situação:* ${situation}`,`*Dias de atraso:* ${late}`,`━━━━━━━━━━━━━━━━`,`Obrigado pela preferência!`].join('\n');
+            const count=String(orders.length).padStart(2,'0');
+            const details=orders.length?orders.map((e,i)=>`*Fatura ${String(i+1).padStart(2,'0')}*\n📆 Data: ${brDate(e.date)}\n📝 Serviço: ${e.description||'Pedido'}\n💵 Valor: ${moneyText(e.value)}`).join('\n\n'):'Nenhuma fatura em aberto.';
+            const msg=[
+              '╔══════════════════╗','💎 *FINANCE IA PRO*','*DEMONSTRATIVO MENSAL*','╚══════════════════╝','',
+              `Olá, ${c.name}! 👋`,'Confira abaixo o detalhamento atualizado da sua conta mensal.','',
+              '━━━━━━━━━━━━━━━━━','*👤 IDENTIFICAÇÃO DO CLIENTE*','',
+              `▪ Cliente: ${c.name}`,`▪ Categoria: ${c.category||'Serviços'}`,`▪ Emissão: ${issued}`,'',
+              '━━━━━━━━━━━━━━━━━','*📅 CICLO DE FATURAMENTO*','',
+              `▪ Fechamento: Todo dia ${c.closingDay||30}`,`▪ Vencimento: ${due}`,`▪ Situação: ${situation}`,`▪ Dias de atraso: ${daysText}`,
+              ...(inf.total>0&&inf.days>0?[`▪ Faltam ${inf.days} ${inf.days===1?'dia':'dias'} para vencer`]:[]),'',
+              '━━━━━━━━━━━━━━━━━','*📑 FATURAS PENDENTES*','',details,'',
+              '━━━━━━━━━━━━━━━━━','*📊 RESUMO FINANCEIRO*','',`▪ Faturas pendentes: ${count}`,`▪ Total em aberto: ${moneyText(inf.total)}`,`▪ Dias de atraso: ${daysText}`,'',
+              '╔══════════════════╗','*💰 TOTAL A PAGAR*',`*${moneyText(inf.total)}*`,'╚══════════════════╝','',
+              '🤝 Agradecemos pela preferência e pela confiança em nosso trabalho.','',
+              'Caso já tenha efetuado o pagamento, por gentileza, desconsidere esta cobrança.','',
+              '━━━━━━━━━━━━━━━━━','*FINANCE IA PRO*','_Gestão financeira inteligente_'
+            ].join('\n');
             window.location.href=`intent://send?phone=${p}&text=${encodeURIComponent(msg)}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end`;
           });
           document.querySelectorAll('.monthly-delete').forEach(b=>b.onclick=async()=>{
