@@ -933,11 +933,13 @@ function ownerCenterModal(active='dashboard'){
       <button data-owner-tab="settings" class="${active==='settings'?'active':''}">⚙<span>Configurações</span></button>
       <button data-owner-tab="backup" class="${active==='backup'?'active':''}">☁<span>Backup</span></button>
     </nav>
+    <button type="button" id="ownerWhatsAppOpen" class="owner-small-btn" style="margin:6px 10px;flex-shrink:0">WhatsApp API</button>
     <section id="ownerPanel" class="owner-panel"></section>
   </div>`);
   document.querySelector('.modal-card').classList.add('owner-modal-card');$('modal').classList.add('owner-modal');
   const metrics={clients,premium,online,pending,monthlyRevenue,totalRevenue,newToday,newMonth};
   document.querySelectorAll('[data-owner-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-owner-tab]').forEach(x=>x.classList.remove('active'));b.classList.add('active');ownerRenderTab(b.dataset.ownerTab,metrics)});
+  $('ownerWhatsAppOpen').onclick=()=>{document.querySelectorAll('[data-owner-tab]').forEach(x=>x.classList.remove('active'));ownerWhatsAppPanel()};
   ownerRenderTab(active,metrics);
 }
 function ownerRenderTab(tab,m){
@@ -1029,3 +1031,25 @@ function ownerBackupPanel(){
 async function restoreOwnerBackup(file){if(!file)return;if(!confirm('Restaurar este backup? Dados existentes poderão ser substituídos.'))return;try{const data=JSON.parse(await file.text());if(!data.users||!data.settings)throw new Error('Arquivo de backup inválido.');if(cloudReady){const users={};data.users.forEach(u=>{const{id,...rest}=u;users[id]=rest});const payments={};(data.payments||[]).forEach(p=>{const{id,...rest}=p;payments[id]=rest});await cloudDb.ref().update({users,payments,settings:{financeIa:data.settings}})}state.users=data.users||[];state.payments=data.payments||[];state.transactions=data.transactions||[];state.goals=data.goals||[];state.settings=data.settings||state.settings;persist();await ownerLog('Backup restaurado',file.name);toast('Backup restaurado com sucesso.');ownerCenterModal('backup')}catch(e){toast(e.message||'Não foi possível restaurar.')}}
 function downloadText(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
 function exportOwnerBackup(){const data={version:'5.0',exportedAt:new Date().toISOString(),users:state.users,transactions:state.transactions,goals:state.goals,payments:state.payments,notifications:state.notifications,adminLogs:state.adminLogs||[],settings:state.settings};downloadText('finance-ia-pro-backup-'+todayISO()+'.json',JSON.stringify(data,null,2),'application/json');ownerLog('Backup exportado','JSON completo');toast('Backup completo exportado.')}
+
+
+// WhatsApp Cloud API: isolated from the existing payments backend.
+function ownerWhatsAppPanel(){
+  if(!isOwner()) return;
+  const panel=$('ownerPanel'); if(!panel)return;
+  panel.className='owner-panel';
+  panel.innerHTML=`<div class="owner-title-row"><div><h3>WhatsApp Business API</h3><p>Conexão oficial com a Meta</p></div></div>
+  <article class="owner-card"><h4>Diagnóstico da conexão</h4><p id="waServer">Servidor: aguardando consulta</p><p id="waMeta" role="status" aria-live="polite">Meta: não verificada</p><button type="button" id="waCheck" class="owner-small-btn">Testar conexão</button></article>
+  <article class="owner-card"><h4>Enviar mensagem de teste</h4><p>Use um número autorizado que tenha iniciado uma conversa nas últimas 24 horas.</p><label>Telefone com DDI e DDD<input id="waTo" type="tel" placeholder="+55 DDD número" style="width:100%"></label><label>Mensagem<textarea id="waText" maxlength="4096" rows="4" style="width:100%">Teste de conexão Finance IA Pro.</textarea></label><button type="button" id="waSend" class="owner-small-btn">Enviar mensagem de teste</button><p id="waResult" role="status" aria-live="polite"></p></article>
+  <article class="owner-card"><h4>Cobrança automática</h4><p>Desativada — lembrete 3 dias antes do vencimento.</p><p>Requer modelo aprovado pela Meta, autorização dos clientes e agendamento no servidor.</p></article>`;
+  const base='https://finance-ia-pro-pix-backend.onrender.com';
+  const server=$('waServer'),meta=$('waMeta'),result=$('waResult'),check=$('waCheck'),send=$('waSend');
+  async function request(path,body,auth=true){
+    const headers={'Content-Type':'application/json'};
+    if(auth){const user=cloudAuth?.currentUser;if(!user||!isOwner())throw new Error('Entre novamente com sua conta administrativa Firebase.');headers.Authorization='Bearer '+await user.getIdToken();}
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),45000);
+    try{const response=await fetch(base+path,{method:body?'POST':'GET',headers,cache:'no-store',signal:controller.signal,...(body?{body:JSON.stringify(body)}:{})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error((data.error||'HTTP '+response.status)+(data.metaCode?' | Meta: '+data.metaCode:'')+(data.metaSubcode?' / '+data.metaSubcode:''));return data;}finally{clearTimeout(timer);}
+  }
+  check.onclick=async()=>{check.disabled=true;server.textContent='Servidor: consultando...';meta.textContent='Meta: aguardando...';try{const h=await request('/health',null,false);server.textContent='Servidor online | Firebase: '+(h.firebase?'OK':'não configurado')+' | WhatsApp: '+(h.whatsappConfigured?'configurado':'não configurado');}catch(e){server.textContent='Servidor: '+e.message;meta.textContent='Meta: não verificada';check.disabled=false;return;}try{const d=await request('/whatsapp/status');const p=d.phone||{};meta.textContent='Meta autorizada | '+(p.display_phone_number||'Número não retornado')+' | '+(p.verified_name||'')+' | Qualidade: '+(p.quality_rating||'não informada');}catch(e){meta.textContent='Meta: '+e.message;}finally{check.disabled=false;}};
+  send.onclick=async()=>{const to=$('waTo').value.replace(/\D/g,''),text=$('waText').value.trim();if(!/^[1-9]\d{7,14}$/.test(to)||!text||text.length>4096){result.textContent='Informe telefone internacional e mensagem válida.';return;}if(!confirm('Enviar mensagem de teste para +'+to+'?'))return;send.disabled=true;result.textContent='Enviando...';try{const d=await request('/whatsapp/send',{to,text});result.textContent='Solicitação aceita pela Meta. Entrega ainda não confirmada.'+(d.messageId?' ID: '+d.messageId:'');}catch(e){result.textContent='Erro: '+e.message;}finally{send.disabled=false;}};
+}
