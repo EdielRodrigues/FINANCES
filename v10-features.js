@@ -866,6 +866,7 @@
               <label>Telefone / WhatsApp<input id="monthlyClientPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
               <label>Dia do fechamento<input id="monthlyClientDay" type="number" min="1" max="31" required value="${editing?.closingDay||30}"></label>
               <label>Categoria<input id="monthlyClientCategory" value="${esc(editing?.category||'Serviços')}"></label>
+              <label>Cobrança automática pelo WhatsApp<select id="monthlyWhatsappConsent"><option value="no" ${editing?.whatsappConsent!==true?'selected':''}>Desativada</option><option value="yes" ${editing?.whatsappConsent===true?'selected':''}>Ativada — cliente autorizou</option></select><small>Somente com autorização do cliente. Fechamento dia 30 (último dia em fevereiro) e lembrete cinco dias depois. O envio manual continua disponível.</small></label>
               <label>Observações<textarea id="monthlyClientNotes">${esc(editing?.notes||'')}</textarea></label>
               <button class="primary">${editing?'Salvar cliente':'Adicionar cliente mensal'}</button>
               ${editing?'<button id="monthlyCancelEdit" type="button" class="secondary">Cancelar edição</button>':''}
@@ -915,6 +916,7 @@
                 <div><span>Próximo fechamento</span><strong>${closeDate.toLocaleDateString('pt-BR')}</strong></div>
                 <div><span>Situação</span><strong>${status==='overdue'?`Atrasado ${Math.abs(days)} dia(s)`:status==='open'?(days===0?'Vence hoje':`Faltam ${Math.max(0,days)} dia(s)`):'Sem saldo aberto'}</strong></div>
               </div>
+              <p class="monthly-pro-note">${c.whatsappConsent===true?'🟢 Cobrança automática autorizada':'⚪ Cobrança automática desativada'}</p>
               ${c.notes?`<p class="monthly-pro-note">📝 ${esc(c.notes)}</p>`:''}
               <div class="monthly-pro-actions">
                 <button class="primary monthly-open" data-id="${c.id}">Abrir conta</button>
@@ -973,7 +975,17 @@
 
         $('monthlyClientForm').onsubmit=async e=>{
           e.preventDefault();
+          const consent=$('monthlyWhatsappConsent').value==='yes';
+          const phone=$('monthlyClientPhone').value.trim();
+          const digits=phone.replace(/\D/g,'');
+          const normalized=digits.length===10||digits.length===11?'55'+digits:digits;
+          if(consent && !/^55\d{10,11}$/.test(normalized))return toast('Informe um WhatsApp válido para autorizar a cobrança automática.');
+          if(consent && Number($('monthlyClientDay').value)!==30)return toast('A cobrança automática está configurada para fechamento no dia 30.');
+          if((consent || editing?.whatsappConsent===true) && (!cloudReady || !uid()))return toast('Conecte-se ao Firebase para alterar a autorização.');
+          if(consent && (editing?.whatsappConsent!==true || String(editing?.phone||'').replace(/\D/g,'')!==digits) && !confirm('Confirma que este cliente autorizou receber fechamento e lembrete de pagamento por WhatsApp neste número?'))return;
           const data={
+            whatsappConsent:consent,
+            whatsappConsentUpdatedAt:Date.now(),
             name:$('monthlyClientName').value.trim(),
             phone:$('monthlyClientPhone').value.trim(),
             closingDay:Number($('monthlyClientDay').value),
@@ -983,7 +995,9 @@
             settlements:editing?.settlements||[],
             status:'active'
           };
-          if(editing)await updateItem('monthlyClients',editing.id,data);else await addItem('monthlyClients',data);
+          try {
+            if(editing)await updateItem('monthlyClients',editing.id,data);else await addItem('monthlyClients',data);
+          } catch(err) { return toast('Não foi possível confirmar a gravação no Firebase. Confira a conexão e tente novamente.'); }
           monthlyClientsModal();
           toast('Cliente mensal salvo.');
         };
