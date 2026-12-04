@@ -805,6 +805,9 @@
       function monthlyClientsModal(editId = null) {
         const editing=editId?(state.monthlyClients||[]).find(x=>x.id===editId):null;
         const allClients=mine(state.monthlyClients);
+        const pixStorageKey=`fia_monthly_manual_pix_${uid()}`;
+        const pixConfig=safeRead(pixStorageKey, {}) || {};
+
 
         const monthlyInfo=c=>{
           const entries=Array.isArray(c.entries)?c.entries:[];
@@ -844,6 +847,15 @@
           </div>
           <div class="monthly-pro-total"><span>Total a receber</span><strong>${moneyText(totalOpen)}</strong></div>
 
+          <details class="monthly-pro-new">
+            <summary>🔑 Configurar Pix para cobrança manual</summary>
+            <form id="monthlyPixForm" class="form-grid">
+              <label>Chave Pix<input id="monthlyPixKey" maxlength="140" value="${esc(pixConfig.key||'')}"></label>
+              <label>Beneficiário<input id="monthlyPixName" maxlength="100" value="${esc(pixConfig.name||'')}"></label>
+              <small>Salvo neste aparelho, por conta. Usado apenas no WhatsApp manual. Para cobranças automáticas, mantenha os dados iguais no GitHub. A baixa continua manual.</small>
+              <button class="primary">Salvar Pix</button>
+            </form>
+          </details>
           <div class="monthly-pro-tools">
             <input id="monthlySearch" type="search" autocomplete="off" placeholder="🔎 Pesquisar cliente, categoria ou telefone">
             <select id="monthlyFilter">
@@ -879,6 +891,13 @@
           </div>
           <div id="monthlyClientsList" class="monthly-pro-list"></div>
         </div>`);
+
+        $('monthlyPixForm').onsubmit=e=>{
+          e.preventDefault();
+          const key=$('monthlyPixKey').value.trim(), name=$('monthlyPixName').value.trim();
+          if(Boolean(key)!==Boolean(name)||/[\r\n\t]/.test(key+name))return toast('Informe a chave e o beneficiário, ou deixe ambos vazios.');
+          try{localStorage.setItem(pixStorageKey,JSON.stringify({key,name}));monthlyClientsModal(editId);toast('Configuração Pix salva neste aparelho.');}catch(err){toast('Não foi possível salvar o Pix.');}
+        };
 
         const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 
@@ -953,6 +972,7 @@
               '━━━━━━━━━━━━━━━━━','*📑 FATURAS PENDENTES*','',details,'',
               '━━━━━━━━━━━━━━━━━','*📊 RESUMO FINANCEIRO*','',`▪ Faturas pendentes: ${count}`,`▪ Total em aberto: ${moneyText(inf.total)}`,`▪ Dias de atraso: ${daysText}`,'',
               '╔══════════════════╗','*💰 TOTAL A PAGAR*',`*${moneyText(inf.total)}*`,'╚══════════════════╝','',
+              ...(inf.total>0&&pixConfig.key&&pixConfig.name?['*🔑 PAGAMENTO VIA PIX*',`Chave Pix: ${pixConfig.key}`,`Beneficiário: ${pixConfig.name}`,'']:[]),
               '🤝 Agradecemos pela preferência e pela confiança em nosso trabalho.','',
               'Caso já tenha efetuado o pagamento, por gentileza, desconsidere esta cobrança.','',
               '━━━━━━━━━━━━━━━━━','*FINANCE IA PRO*','_Gestão financeira inteligente_'
