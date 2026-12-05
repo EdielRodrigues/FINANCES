@@ -1129,6 +1129,7 @@
           </section>
 
           <div class="modal-actions">
+            <button id="monthlyChargeNow" type="button" class="success-button" ${total<=0||client.status!=='active'?'disabled':''}>Cobrar agora</button>
             <button id="monthlyReceiveAll" class="primary" ${total<=0?'disabled':''}>Receber total ${moneyText(total)}</button>
             <button id="monthlyBack" class="secondary">Voltar</button>
           </div>
@@ -1231,6 +1232,18 @@
 
         $('monthlyBack').onclick=()=>monthlyClientsModal();
 
+        $('monthlyChargeNow').onclick=async()=>{
+          const btn=$('monthlyChargeNow');
+          if(btn.disabled)return;
+          if(!cloudReady || !cloudAuth?.currentUser)return toast('Conecte-se ao Firebase.');
+          if(!confirm(`Enviar cobrança pelo WhatsApp para ${client.name}? Confirme que o cliente autorizou receber mensagens. O servidor verificará o saldo atual.`))return;
+          btn.disabled=true; btn.textContent='Enviando...';
+          try{
+            await apiFetch('/whatsapp/monthly/charge',{method:'POST',body:JSON.stringify({clientId:client.id,consentConfirmed:true})});
+            toast('Cobrança aceita pela Meta. Confira o WhatsApp.');
+          }catch(e){toast(e.message||'Não foi possível confirmar o envio.');}
+          finally{btn.disabled=false;btn.textContent='Cobrar agora';}
+        };
         $('monthlyReceiveAll').onclick=async()=>{
           if(total<=0)return;
           if(!confirm(`Confirmar recebimento total de ${moneyText(total)} de ${client.name}?`))return;
