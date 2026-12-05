@@ -876,9 +876,9 @@
             <form id="monthlyClientForm" class="form-grid">
               <label>Nome do cliente<input id="monthlyClientName" required value="${esc(editing?.name||'')}"></label>
               <label>Telefone / WhatsApp<input id="monthlyClientPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
-              <label>Dia do fechamento<input id="monthlyClientDay" type="number" min="1" max="31" required value="${editing?.closingDay||30}"></label>
+              <label>Data de pagamento combinado<input id="monthlyClientDay" type="date" required value="${esc(editing ? (editing.nextClosingDate || monthlyInfo(editing).closeDate.toISOString().slice(0,10)) : todayISO())}"></label>
               <label>Categoria<input id="monthlyClientCategory" value="${esc(editing?.category||'Serviços')}"></label>
-              <label>Cobrança automática pelo WhatsApp<select id="monthlyWhatsappConsent"><option value="no" ${editing?.whatsappConsent!==true?'selected':''}>Desativada</option><option value="yes" ${editing?.whatsappConsent===true?'selected':''}>Ativada — cliente autorizou</option></select><small>Somente com autorização do cliente. Fechamento dia 30 (último dia em fevereiro) e lembrete cinco dias depois. O envio manual continua disponível.</small></label>
+              <label>Cobrança automática pelo WhatsApp<select id="monthlyWhatsappConsent"><option value="no" ${editing?.whatsappConsent!==true?'selected':''}>Desativada</option><option value="yes" ${editing?.whatsappConsent===true?'selected':''}>Ativada — cliente autorizou</option></select><small>Somente com autorização do cliente. Cobrança na data combinada e lembrete cinco dias depois, se não houver resposta ou baixa. O envio manual continua disponível.</small></label>
               <label>Observações<textarea id="monthlyClientNotes">${esc(editing?.notes||'')}</textarea></label>
               <button class="primary">${editing?'Salvar cliente':'Adicionar cliente mensal'}</button>
               ${editing?'<button id="monthlyCancelEdit" type="button" class="secondary">Cancelar edição</button>':''}
@@ -927,7 +927,7 @@
                 <div class="monthly-pro-main">
                   <div class="monthly-pro-title"><b>${esc(c.name||'Sem nome')}</b><span class="monthly-status ${status}">${label}</span></div>
                   <small>${esc(c.phone||'Sem telefone')}${c.category?' • '+esc(c.category):''}</small>
-                  <small>${entries.length} lançamento(s) • fecha dia ${c.closingDay||30}</small>
+                  <small>${entries.length} lançamento(s) • vence ${brDate(c.nextClosingDate)||c.closingDay||30}</small>
                 </div>
               </div>
               <div class="monthly-pro-values">
@@ -967,7 +967,7 @@
               '━━━━━━━━━━━━━━━━━','*👤 IDENTIFICAÇÃO DO CLIENTE*','',
               `▪ Cliente: ${c.name}`,`▪ Categoria: ${c.category||'Serviços'}`,`▪ Emissão: ${issued}`,'',
               '━━━━━━━━━━━━━━━━━','*📅 CICLO DE FATURAMENTO*','',
-              `▪ Fechamento: Todo dia ${c.closingDay||30}`,`▪ Vencimento: ${due}`,`▪ Situação: ${situation}`,`▪ Dias de atraso: ${daysText}`,
+              `▪ Fechamento: ${due}`,`▪ Vencimento: ${due}`,`▪ Situação: ${situation}`,`▪ Dias de atraso: ${daysText}`,
               ...(inf.total>0&&inf.days>0?[`▪ Faltam ${inf.days} ${inf.days===1?'dia':'dias'} para vencer`]:[]),'',
               '━━━━━━━━━━━━━━━━━','*📑 FATURAS PENDENTES*','',details,'',
               '━━━━━━━━━━━━━━━━━','*📊 RESUMO FINANCEIRO*','',`▪ Faturas pendentes: ${count}`,`▪ Total em aberto: ${moneyText(inf.total)}`,`▪ Dias de atraso: ${daysText}`,'',
@@ -1000,7 +1000,7 @@
           const digits=phone.replace(/\D/g,'');
           const normalized=digits.length===10||digits.length===11?'55'+digits:digits;
           if(consent && !/^55\d{10,11}$/.test(normalized))return toast('Informe um WhatsApp válido para autorizar a cobrança automática.');
-          if(consent && Number($('monthlyClientDay').value)!==30)return toast('A cobrança automática está configurada para fechamento no dia 30.');
+          if(!/^\d{4}-\d{2}-\d{2}$/.test($('monthlyClientDay').value))return toast('Informe a data combinada.');
           if((consent || editing?.whatsappConsent===true) && (!cloudReady || !uid()))return toast('Conecte-se ao Firebase para alterar a autorização.');
           if(consent && (editing?.whatsappConsent!==true || String(editing?.phone||'').replace(/\D/g,'')!==digits) && !confirm('Confirma que este cliente autorizou receber fechamento e lembrete de pagamento por WhatsApp neste número?'))return;
           const data={
@@ -1008,7 +1008,8 @@
             whatsappConsentUpdatedAt:Date.now(),
             name:$('monthlyClientName').value.trim(),
             phone:$('monthlyClientPhone').value.trim(),
-            closingDay:Number($('monthlyClientDay').value),
+            closingDay:Number($('monthlyClientDay').value.slice(8,10)),
+            nextClosingDate:$('monthlyClientDay').value,
             category:$('monthlyClientCategory').value.trim()||'Serviços',
             notes:$('monthlyClientNotes').value.trim(),
             entries:editing?.entries||[],
@@ -1271,7 +1272,7 @@
 
           client.entries=[];
           client.lastReceivedAt=now;
-          client.nextClosingDate=nextMonthDate(todayISO(),client.closingDay||30);
+          client.nextClosingDate=nextMonthDate(client.nextClosingDate && client.nextClosingDate>todayISO()?client.nextClosingDate:todayISO(),client.closingDay||30);
 
           await updateItem('monthlyClients',client.id,{
             entries:[],
