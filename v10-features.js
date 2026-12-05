@@ -1239,7 +1239,12 @@
           if(!confirm(`Enviar cobrança pelo WhatsApp para ${client.name}? Confirme que o cliente autorizou receber mensagens. O servidor verificará o saldo atual.`))return;
           btn.disabled=true; btn.textContent='Enviando...';
           try{
-            await apiFetch('/whatsapp/monthly/charge',{method:'POST',body:JSON.stringify({clientId:client.id,consentConfirmed:true})});
+            const sendCharge=resendConfirmed=>apiFetch('/whatsapp/monthly/charge',{method:'POST',body:JSON.stringify({clientId:client.id,consentConfirmed:true,resendConfirmed})});
+            try{await sendCharge(false);}catch(err){
+              if(!String(err.message||'').includes('Já existe cobrança neste vencimento.'))throw err;
+              if(!confirm('Este cliente já recebeu uma cobrança. Deseja reenviar com o valor atualizado?'))return;
+              await sendCharge(true);
+            }
             toast('Cobrança aceita pela Meta. Confira o WhatsApp.');
           }catch(e){toast(e.message||'Não foi possível confirmar o envio.');}
           finally{btn.disabled=false;btn.textContent='Cobrar agora';}
