@@ -22,9 +22,12 @@ function initCloud(){
   }catch(e){ console.error('Firebase:',e); return false; }
 }
 async function apiFetch(path, options={}){
-  if(!BACKEND_URL) throw new Error('BACKEND_URL não configurada.');
+  // Apenas a cobranca mensal manual usa o backend dedicado.
+  const targetBackend = path === '/whatsapp/monthly/charge'
+    ? 'https://finance-ia-pro-pix-backend.onrender.com' : BACKEND_URL;
+  if(!targetBackend) throw new Error('BACKEND_URL não configurada.');
   const token=cloudAuth?.currentUser ? await cloudAuth.currentUser.getIdToken() : '';
-  const response=await fetch(BACKEND_URL+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{ }),...(options.headers||{})}});
+  const response=await fetch(targetBackend+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{ }),...(options.headers||{})}});
   const data=await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(data.error||'Erro na comunicação com o servidor.');
   return data;
