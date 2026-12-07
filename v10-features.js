@@ -498,14 +498,42 @@
       }
       const suppliersModal=()=>contactModal('suppliers','Fornecedores');
 
-      function receiptsModal() {
-        openModal(`<h2>Gerador de recibos</h2><form id="v10ReceiptForm" class="form-grid"><label>Recebido de<input id="v10ReceiptName" required></label><label>Valor<input id="v10ReceiptValue" inputmode="decimal" required></label><label>Referente a<input id="v10ReceiptDescription" required></label><label>Data<input id="v10ReceiptDate" type="date" value="${todayISO()}" required></label><button class="primary">Gerar recibo</button></form><div class="v10-list">${listHtml('receipts')}</div>`);
+      function receiptsModal(editId = null) {
+        const list = mine(state.receipts);
+        const editing = list.find(x => x.id === editId);
+        const rows = list.map(item => `<article class="v10-row" style="display:grid;gap:12px"><div><b>${esc(item.name)}</b><small>${moneyText(item.value)} • ${brDate(item.date)} • ${item.status==='active'||!item.status?'Emitido':esc(({paid:'Pago',received:'Recebido',pending:'Pendente',paused:'Pausado'})[item.status]||item.status)}</small></div><button type="button" class="primary v10-receipt-open" data-id="${esc(item.id)}">Abrir recibo</button><div class="v10-row-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="secondary v10-receipt-edit" data-id="${esc(item.id)}">Editar</button><button class="danger-button v10-delete" data-type="receipts" data-id="${esc(item.id)}">Excluir</button></div></article>`).join('');
+        openModal(`<h2>${editing?'Editar recibo':'Gerador de recibos'}</h2><form id="v10ReceiptForm" class="form-grid"><label>Recebido de<input id="v10ReceiptName" required value="${esc(editing?.name||'')}"></label><label>Valor<input id="v10ReceiptValue" inputmode="decimal" required value="${editing?esc(moneyText(editing.value).replace(/[^0-9,.-]/g,'')):''}"></label><label>Referente a<input id="v10ReceiptDescription" required value="${esc(editing?.description||'')}"></label><label>Data<input id="v10ReceiptDate" type="date" value="${esc(editing?.date||todayISO())}" required></label><button class="primary">${editing?'Salvar alterações':'Gerar recibo'}</button>${editing?'<button type="button" id="receiptCancelEdit" class="secondary">Cancelar edição</button>':''}</form><div class="v10-list">${rows||'<div class="empty-state">Nenhum recibo cadastrado.</div>'}</div>`);
         bindV10MoneyInputs('v10ReceiptValue');
-        $('v10ReceiptForm').onsubmit=async e=>{e.preventDefault();const item=await addItem('receipts',{name:$('v10ReceiptName').value,value:numberValue($('v10ReceiptValue').value),description:$('v10ReceiptDescription').value,date:$('v10ReceiptDate').value});printReceipt(item);}; bindDeletes(receiptsModal);
+        if(editing) $('receiptCancelEdit').onclick=()=>receiptsModal();
+        document.querySelectorAll('.v10-receipt-open').forEach(b=>b.onclick=()=>viewReceipt(b.dataset.id));
+        document.querySelectorAll('.v10-receipt-edit').forEach(b=>b.onclick=()=>receiptsModal(b.dataset.id));
+        bindDeletes(()=>receiptsModal());
+        $('v10ReceiptForm').onsubmit=async e=>{
+          e.preventDefault(); const button=e.target.querySelector('button[type=submit],button.primary');
+          const data={name:$('v10ReceiptName').value.trim(),value:numberValue($('v10ReceiptValue').value),description:$('v10ReceiptDescription').value.trim(),date:$('v10ReceiptDate').value};
+          if(!data.name||!data.description||!Number.isFinite(data.value)||data.value<=0||!data.date)return toast('Preencha os dados e informe um valor positivo.');
+          button.disabled=true;
+          try{const item=editing?await updateItem('receipts',editing.id,data):await addItem('receipts',data);if(item)viewReceipt(item.id);}
+          catch(err){toast('Não foi possível confirmar a sincronização. Confira a lista antes de tentar novamente.');receiptsModal();}
+          finally{button.disabled=false;}
+        };
       }
-      function printReceipt(item) {
-        const win=window.open('','_blank'); if(!win)return toast('Permita pop-ups para imprimir o recibo.');
-        win.document.write(`<html><head><title>Recibo</title><style>body{font-family:Arial;padding:40px;line-height:1.6}h1{text-align:center}.value{font-size:28px;font-weight:bold}</style></head><body><h1>RECIBO</h1><p class="value">${moneyText(item.value)}</p><p>Recebi de <b>${esc(item.name)}</b> a importância acima, referente a <b>${esc(item.description)}</b>.</p><p>Data: ${brDate(item.date)}</p><br><br><hr><p style="text-align:center">Assinatura</p><script>window.print()</script></body></html>`);win.document.close();
+      function receiptPdf(item) {
+        const Pdf=window.jspdf?.jsPDF;if(!Pdf)throw new Error('Gerador PDF indisponível.');
+        const doc=new Pdf(); const width=170; let y=24;
+        doc.setFillColor(16,31,48);doc.rect(0,0,210,48,'F');doc.setTextColor(255,255,255);doc.setFontSize(12);doc.text('FINANCE IA PRO',20,17);doc.setFontSize(23);doc.text('RECIBO DE PAGAMENTO',20,32);
+        y=65;doc.setTextColor(15,125,99);doc.setFontSize(28);doc.text(moneyText(item.value).replace(/\s/g,' '),20,y);y+=18;
+        function field(label,value){doc.setFontSize(10);doc.setTextColor(85,99,115);if(y>260){doc.addPage();y=22;}doc.text(label,20,y);y+=8;doc.setFontSize(13);doc.setTextColor(20,35,50);for(const line of doc.splitTextToSize(String(value||'—'),width)){if(y>275){doc.addPage();y=22;}doc.text(line,20,y);y+=7;}y+=8;}
+        field('Recebido de',item.name);field('Referente a',item.description);field('Data do recebimento',brDate(item.date));field('Identificação do recibo',item.id);
+        return doc;
+      }
+      function viewReceipt(itemId){
+        const item=mine(state.receipts).find(x=>x.id===itemId);if(!item)return receiptsModal();
+        openModal(`<h2>Visualizar recibo</h2><section style="background:#fff;color:#142334;border-radius:18px;padding:22px;overflow-wrap:anywhere"><div style="text-align:center"><small style="color:#526579">FINANCE IA PRO</small><h3 style="margin:12px 0">RECIBO DE PAGAMENTO</h3><div style="font-size:30px;font-weight:800;color:#087e65;margin:20px 0">${moneyText(item.value)}</div></div><hr style="border:0;border-top:1px solid #dce4eb"><p><small>Recebido de</small><br><b>${esc(item.name)}</b></p><p><small>Referente a</small><br><b>${esc(item.description||'—')}</b></p><p><small>Data do recebimento</small><br><b>${brDate(item.date)}</b></p><p style="font-size:11px;color:#526579">Recibo: ${esc(item.id)}</p></section><div class="form-grid" style="margin-top:16px"><button id="receiptShare" class="primary" style="background:#16834c;color:white">Compartilhar recibo</button><button id="receiptSave" class="secondary">Salvar em PDF</button><button id="receiptBack" class="secondary">Voltar aos recibos</button></div>`);
+        const filename='recibo-'+String(item.id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf';
+        $('receiptBack').onclick=()=>receiptsModal();
+        $('receiptSave').onclick=()=>{try{const doc=receiptPdf(item);if(window.FinanceAndroid?.saveReport){window.FinanceAndroid.saveReport(doc.output('datauristring').split(',')[1],filename,'application/pdf');}else doc.save(filename);}catch(e){toast('Não foi possível gerar o PDF.');}};
+        $('receiptShare').onclick=async()=>{try{const doc=receiptPdf(item);if(window.FinanceAndroid?.shareReceipt){window.FinanceAndroid.shareReceipt(doc.output('datauristring').split(',')[1],filename);return;}const file=new File([doc.output('blob')],filename,{type:'application/pdf'});if(navigator.canShare?.({files:[file]})&&navigator.share){await navigator.share({files:[file],title:'Recibo de pagamento'});return;}if(window.FinanceAndroid?.saveReport){window.FinanceAndroid.saveReport(doc.output('datauristring').split(',')[1],filename,'application/pdf');return;}doc.save(filename);toast('PDF baixado. Anexe o arquivo no WhatsApp.');}catch(e){if(e.name!=='AbortError')toast('Não foi possível compartilhar o recibo.');}};
       }
 
       function documentsModal(editId = null) {
