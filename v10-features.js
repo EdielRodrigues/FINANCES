@@ -390,19 +390,27 @@
         $('v10ContactForm').onsubmit=async e=>{e.preventDefault();await addItem(type,{name:$('v10ContactName').value,phone:$('v10ContactPhone').value,email:$('v10ContactEmail').value,document:$('v10ContactDocument').value,notes:$('v10ContactNotes').value,status:'active'});contactModal(type,title);}; bindDeletes(()=>contactModal(type,title));
       }
 
-      function clientsModal(editId = null) {
+      function clientMovement(c,pay){
+        if(!c||c.userId!==uid())return;
+        const paid=userTx().filter(t=>t.clientId===c.id&&t.sourceType==='clientPayment').reduce((n,t)=>n+Math.round(Number(t.value)*100),0);
+        const total=(c.charges||[]).reduce((n,t)=>n+Math.round(Number(t.value)*100),0);
+        openModal(`<h2>${pay?'Registrar pagamento':'Novo lançamento'}</h2><p>${esc(c.name)} • Saldo ${moneyText(Math.max(0,total-paid)/100)}</p><form id="clientMovement" class="form-grid"><label>Valor (R$)<input id="cmValue" inputmode="decimal" required></label><label>Descrição<input id="cmDesc" required value="${pay?'Pagamento':''}"></label><label>Tipo<select id="cmType"><option>Serviço</option><option>Venda</option><option>Notinha</option><option>Outros</option></select></label><label>Data<input id="cmDate" type="date" required value="${todayISO()}"></label>${pay?'':`<label>Vencimento<input id="cmDue" type="date" required value="${todayISO()}"></label>`}<label>Observações<textarea id="cmNotes"></textarea></label><button class="primary" type="submit">Salvar</button><button type="button" id="cmBack" class="secondary">Voltar</button></form>`);
+        bindMoneyInput($('cmValue'));$('cmBack').onclick=()=>clientsModal();
+        $('clientMovement').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');if(btn.disabled)return;const cents=Math.round(numberValue($('cmValue').value)*100);if(!Number.isSafeInteger(cents)||cents<=0)return toast('Informe um valor válido.');if(pay&&cents>total-paid)return toast('Valor superior ao saldo pendente.');if(pay&&!canUseTrialTransactions())return paymentModal();const item={id:id(),value:cents/100,description:$('cmDesc').value.trim(),date:$('cmDate').value,category:$('cmType').value,notes:$('cmNotes').value,createdAt:Date.now()};if(!item.description)return toast('Informe a descrição.');btn.disabled=true;try{if(pay){const tx={...item,userId:uid(),clientId:c.id,clientName:c.name,type:'income',sourceType:'clientPayment'};state.transactions.push(tx);markPending('transactions',tx);persist();if(cloudReady){try{const {id:tid,userId,...data}=tx;await cloudDb.ref(`finance/${userId}/transactions/${tid}`).set(data);}catch(err){console.error(err);}}}else{item.due=$('cmDue').value;await updateItem('clients',c.id,{charges:[...(c.charges||[]),item]});}if(typeof render==='function')render();clientsModal();toast('Registro salvo.');}catch(err){console.error(err);clientsModal();toast('Confira o registro local e a sincronização antes de repetir.');}};
+      }
+      function clientsModal(editId = null, create = false) {
         const all = mine(state.clients || []);
         const editing = editId ? all.find(x => x.id === editId) : null;
         const tx = typeof userTx === 'function' ? userTx() : [];
         const clientStats = client => {
-          const keys=[client.id,client.name,client.phone,client.document].filter(Boolean).map(v=>String(v).toLowerCase());
-          const linked=tx.filter(t=>{
-            const hay=`${t.clientId||''} ${t.client||''} ${t.clientName||''} ${t.description||''} ${t.notes||''}`.toLowerCase();
-            return keys.some(k=>k && hay.includes(k));
-          });
+          const linked=tx.filter(t=>t.clientId===client.id);
           const income=linked.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.value||0),0);
-          const expense=linked.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.value||0),0);
-          return {linked,income,expense,balance:income-expense};
+          const entries=client.charges||[];
+          const payments=linked.filter(t=>t.sourceType==='clientPayment');
+          const paid=payments.reduce((s,t)=>s+Number(t.value||0),0);
+          const total=entries.reduce((s,t)=>s+Number(t.value||0),0);
+          const overdue=entries.reduce((s,t)=>s+(t.due<todayISO()?Number(t.value):0),0);
+          return {linked,income,total,paid,balance:Math.max(0,total-paid),overdue:Math.max(0,overdue-paid),entries};
         };
         const active=all.filter(x=>x.status!=='inactive').length;
         const withPhone=all.filter(x=>String(x.phone||'').replace(/\D/g,'').length>=10).length;
@@ -410,19 +418,19 @@
 
         openModal(`<div class="v10-clients-shell">
           <div class="v10-clients-head">
-            <div><small>CADASTRO PROFISSIONAL</small><h2>👥 Clientes</h2><p class="muted">Cadastro, busca, contato e histórico financeiro em um só lugar.</p></div>
+            <div><small>FINANCE IA PRO • GESTÃO PREMIUM</small><h2>Central de Clientes</h2><p class="muted">Cadastro, busca, contato e histórico financeiro em um só lugar.</p></div>
           </div>
           <div class="v10-client-stats">
-            <article><span>Total</span><strong>${all.length}</strong></article>
+            <article><span>A receber</span><strong>${moneyText(all.reduce((n,c)=>n+clientStats(c).balance,0))}</strong></article>
             <article><span>Ativos</span><strong>${active}</strong></article>
-            <article><span>Com WhatsApp</span><strong>${withPhone}</strong></article>
+            <article><span>Em atraso</span><strong>${moneyText(all.reduce((n,c)=>n+clientStats(c).overdue,0))}</strong></article>
             <article><span>Recebido</span><strong>${moneyText(totalReceived)}</strong></article>
           </div>
           <div class="v10-client-tools">
             <input id="v10ClientSearch" type="search" autocomplete="off" placeholder="🔎 Pesquisar nome, telefone, e-mail ou CPF/CNPJ">
             <select id="v10ClientFilter"><option value="all">Todos</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select>
           </div>
-          <form id="v10ContactForm" class="form-grid v10-client-form">
+          <button id="clientNew" class="primary" type="button">＋ Cadastrar novo cliente</button><form ${editing||create?'':'hidden style="display:none"'} id="v10ContactForm" class="form-grid v10-client-form">
             <h3>${editing?'Editar cliente':'Novo cliente'}</h3>
             <label>Nome<input id="v10ContactName" required value="${esc(editing?.name||'')}"></label>
             <label>Telefone / WhatsApp<input id="v10ContactPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
@@ -455,9 +463,9 @@
                 <div class="v10-client-avatar">${esc(String(c.name||'?').trim().charAt(0).toUpperCase()||'?')}</div>
                 <div class="v10-client-main"><b>${esc(c.name||'Sem nome')}</b><span class="v10-client-status ${c.status==='inactive'?'inactive':'active'}">${c.status==='inactive'?'Inativo':'Ativo'}</span><small>${esc(c.phone||'Sem telefone')}${c.email?' • '+esc(c.email):''}</small>${c.document?`<small>CPF/CNPJ: ${esc(c.document)}</small>`:''}</div>
               </div>
-              <div class="v10-client-finance"><span>Movimentações <b>${s.linked.length}</b></span><span>Recebido <b>${moneyText(s.income)}</b></span><span>Saldo <b>${moneyText(s.balance)}</b></span></div>
+              <div class="v10-client-finance"><span>Total lançado <b>${moneyText(s.total)}</b></span><span>Recebido <b>${moneyText(s.income)}</b></span><span>Saldo a receber <b>${moneyText(s.balance)}</b></span></div>
               ${c.notes?`<p class="v10-client-notes">📝 ${esc(c.notes)}</p>`:''}
-              <div class="v10-client-actions">
+              <div style="display:grid;gap:8px;margin:12px 0"><button class="primary" data-charge="${esc(c.id)}">＋ Adicionar valor</button><button class="secondary" data-pay="${esc(c.id)}">Registrar pagamento</button></div><div class="v10-client-actions"><button class="secondary" data-collect="${esc(c.id)}">Cobrar cliente</button>
                 ${digits.length>=10?`<button type="button" class="success-button" data-client-wa="${c.id}">WhatsApp</button>`:''}
                 <button type="button" class="secondary" data-client-edit="${c.id}">Editar</button>
                 <button type="button" class="secondary" data-client-history="${c.id}">Movimentações</button>
@@ -466,6 +474,8 @@
             </article>`;
           }).join(''):'<div class="empty-state">Nenhum cliente encontrado.</div>';
 
+          box.querySelectorAll('[data-charge],[data-pay]').forEach(b=>b.onclick=()=>clientMovement(all.find(c=>c.id===(b.dataset.charge||b.dataset.pay)),!!b.dataset.pay));
+          box.querySelectorAll('[data-collect]').forEach(b=>b.onclick=()=>{const c=all.find(x=>x.id===b.dataset.collect);const p=String(c.phone||'').replace(/\D/g,'');if(p.length<10)return toast('Cadastre o telefone.');window.open('https://wa.me/'+(p.length<=11?'55':'')+p+'?text='+encodeURIComponent(`Olá, ${c.name}! Seu saldo pendente é ${moneyText(clientStats(c).balance)}. Entre em contato para combinar o pagamento. Finance IA Pro`),'_blank');});
           box.querySelectorAll('[data-client-edit]').forEach(b=>b.onclick=()=>clientsModal(b.dataset.clientEdit));
           box.querySelectorAll('[data-client-wa]').forEach(b=>b.onclick=()=>{
             const c=all.find(x=>x.id===b.dataset.clientWa); if(!c)return;
@@ -474,16 +484,18 @@
           box.querySelectorAll('[data-client-history]').forEach(b=>b.onclick=()=>{
             const c=all.find(x=>x.id===b.dataset.clientHistory); if(!c)return;
             const s=clientStats(c);
-            openModal(`<h2>Movimentações de ${esc(c.name)}</h2><div class="v10-client-stats"><article><span>Lançamentos</span><strong>${s.linked.length}</strong></article><article><span>Receitas</span><strong>${moneyText(s.income)}</strong></article><article><span>Despesas</span><strong>${moneyText(s.expense)}</strong></article><article><span>Saldo</span><strong>${moneyText(s.balance)}</strong></article></div><div class="v10-list">${s.linked.length?s.linked.map(t=>`<div class="v10-row"><div><b>${esc(t.description||'Lançamento')}</b><small>${esc(t.category||'')} • ${brDate(t.date)}</small></div><strong>${t.type==='expense'?'- ':'+ '}${moneyText(t.value)}</strong></div>`).join(''):'<div class="empty-state">Nenhuma movimentação vinculada encontrada.</div>'}</div><button id="v10BackClients" class="secondary">← Voltar aos clientes</button>`);
+            openModal(`<h2>Movimentações de ${esc(c.name)}</h2><div class="v10-client-stats"><article><span>Lançamentos</span><strong>${s.linked.length+s.entries.length}</strong></article><article><span>Receitas</span><strong>${moneyText(s.income)}</strong></article><article><span>Total lançado</span><strong>${moneyText(s.total)}</strong></article><article><span>Saldo</span><strong>${moneyText(s.balance)}</strong></article></div><div class="v10-list">${s.entries.map(t=>`<div class="v10-row"><div><b>${esc(t.description)}</b><small>${brDate(t.date)} • Vence ${brDate(t.due)}</small></div><strong>${moneyText(t.value)}</strong></div>`).join('')}${s.linked.length?s.linked.map(t=>`<div class="v10-row"><div><b>${esc(t.description||'Lançamento')}</b><small>${esc(t.category||'')} • ${brDate(t.date)}</small></div><strong>${t.type==='expense'?'- ':'+ '}${moneyText(t.value)}</strong></div>`).join(''):'<div class="empty-state">Nenhuma movimentação vinculada encontrada.</div>'}</div><button id="v10BackClients" class="secondary">← Voltar aos clientes</button>`);
             $('v10BackClients').onclick=()=>clientsModal();
           });
           box.querySelectorAll('[data-client-delete]').forEach(b=>b.onclick=async()=>{
             const c=all.find(x=>x.id===b.dataset.clientDelete); if(!c)return;
+            if(clientStats(c).entries.length||clientStats(c).linked.length)return toast('Cliente possui histórico financeiro; marque como inativo.');
             if(!confirm(`Excluir definitivamente o cliente ${c.name||''}?`))return;
             await deleteItem('clients',c.id); clientsModal(); toast('Cliente excluído.');
           });
         };
 
+        $('clientNew').onclick=()=>clientsModal(null,true);
         $('v10ClientSearch').oninput=renderClientList;
         $('v10ClientFilter').onchange=renderClientList;
         if($('v10ClientCancelEdit')) $('v10ClientCancelEdit').onclick=()=>clientsModal();
