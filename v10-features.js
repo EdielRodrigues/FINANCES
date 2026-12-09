@@ -510,6 +510,10 @@
       }
       const suppliersModal=()=>contactModal('suppliers','Fornecedores');
 
+      const cpfDigits = v => String(v||'').replace(/\D/g,'');
+      const cpfFormat = v => cpfDigits(v).slice(0,11).replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1-$2');
+      const cpfValid = v => {const d=cpfDigits(v);return d.length===11&&!/^(\d)\1{10}$/.test(d)&&[9,10].every(n=>{let sum=0;for(let i=0;i<n;i++)sum+=Number(d[i])*(n+1-i);return (sum*10%11)%10===Number(d[n]);});};
+      const bindCpf = id => {const el=$(id);el.addEventListener('input',()=>{el.value=cpfFormat(el.value);el.setCustomValidity(el.value&&!cpfValid(el.value)?'Informe um CPF válido.':'');});};
       const receiptColor = c => /^#[0-9a-f]{6}$/i.test(c||'') ? c : '#075b46';
       const receiptLogo = l => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(l||'') && l.length<200000 ? l : '';
       const receiptPrefsKey = () => `fia_receipt_theme_${uid()}`;
@@ -518,16 +522,18 @@
       function receiptMarkup(item){
         const c=receiptColor(item.color), ink=receiptInk(c), logo=receiptLogo(item.logo);
         const field=(label,value)=>`<div style="padding:12px 0;border-bottom:1px solid #e2e8ef"><div style="font-size:11px;color:#526579;letter-spacing:1px">${label}</div><div style="font-size:19px;font-weight:750;color:#142334;margin-top:5px">${esc(value||'Não informado')}</div></div>`;
-        return `<section style="background:white;color:#142334;border-radius:20px;overflow:hidden;overflow-wrap:anywhere;text-align:left"><header style="background:${c};color:${ink};padding:24px"><div style="display:flex;align-items:center;gap:12px">${logo?`<img src="${logo}" style="width:48px;height:48px;object-fit:contain;background:white;border-radius:8px">`:''}<div><b>FINANCE IA PRO</b><div style="font-size:10px;letter-spacing:1px">GESTÃO FINANCEIRA DIGITAL</div></div></div><div style="border-top:1px solid currentColor;opacity:.5;margin:20px 0"></div><div style="font-size:12px;letter-spacing:1px">RECIBO DE PAGAMENTO</div><div style="font-size:13px;margin-top:8px">${brDate(item.date)}</div><div style="font-size:36px;font-weight:800;margin:8px 0">${esc(moneyText(item.value))}</div><div>✓ Pagamento recebido</div></header><div style="padding:22px"><div style="font-size:11px;color:#526579;letter-spacing:1px">IDENTIFICAÇÃO DO PAGAMENTO</div>${field('RECEBIDO DE · PAGADOR',item.name)}<div style="color:${c};font-size:22px;text-align:center">↓</div>${field('RECEBIDO POR · BENEFICIÁRIO',item.receiver)}${field('DESCRIÇÃO DO PAGAMENTO',item.description)}<div style="background:#f1f5f4;border-left:4px solid ${c};padding:15px;margin:20px 0;border-radius:8px"><small style="color:#526579">VALOR TOTAL RECEBIDO</small><div style="font-size:26px;font-weight:800;color:#142334">${esc(moneyText(item.value))}</div></div><p style="font-size:13px;color:#475569">Confirmo o recebimento do valor informado neste documento, referente ao pagamento descrito acima.</p><div style="text-align:center;padding:16px 0"><b>${esc(item.receiver||'Não informado')}</b><div style="border-top:1px solid #cbd5e1;margin:6px auto;width:75%"></div><small>Identificação do recebedor</small></div><div style="font-size:10px;color:#526579">IDENTIFICAÇÃO DO RECIBO<br>${esc(item.id||'Prévia')}</div></div><footer style="background:${c};color:${ink};padding:18px;text-align:center"><b>Obrigado pela preferência!</b><div style="font-size:11px">Documento emitido pelo Finance IA Pro</div></footer></section>`;
+        return `<section style="background:white;color:#142334;border-radius:20px;overflow:hidden;overflow-wrap:anywhere;text-align:left"><header style="background:${c};color:${ink};padding:24px"><div style="display:flex;align-items:center;gap:12px">${logo?`<img src="${logo}" style="width:48px;height:48px;object-fit:contain;background:white;border-radius:8px">`:''}<div><b>FINANCE IA PRO</b><div style="font-size:10px;letter-spacing:1px">GESTÃO FINANCEIRA DIGITAL</div></div></div><div style="border-top:1px solid currentColor;opacity:.5;margin:20px 0"></div><div style="font-size:12px;letter-spacing:1px">RECIBO DE PAGAMENTO</div><div style="font-size:13px;margin-top:8px">${brDate(item.date)}</div><div style="font-size:36px;font-weight:800;margin:8px 0">${esc(moneyText(item.value))}</div><div>✓ Pagamento recebido</div></header><div style="padding:22px"><div style="font-size:11px;color:#526579;letter-spacing:1px">IDENTIFICAÇÃO DO PAGAMENTO</div>${field('RECEBIDO DE · PAGADOR',item.name)}${item.showCpf&&cpfValid(item.cpf)?field('CPF DO PAGADOR',cpfFormat(item.cpf)):""}<div style="color:${c};font-size:22px;text-align:center">↓</div>${field('RECEBIDO POR · BENEFICIÁRIO',item.receiver)}${field('DESCRIÇÃO DO PAGAMENTO',item.description)}<div style="background:#f1f5f4;border-left:4px solid ${c};padding:15px;margin:20px 0;border-radius:8px"><small style="color:#526579">VALOR TOTAL RECEBIDO</small><div style="font-size:26px;font-weight:800;color:#142334">${esc(moneyText(item.value))}</div></div><p style="font-size:13px;color:#475569">Confirmo o recebimento do valor informado neste documento, referente ao pagamento descrito acima.</p><div style="text-align:center;padding:16px 0"><b>${esc(item.receiver||'Não informado')}</b><div style="border-top:1px solid #cbd5e1;margin:6px auto;width:75%"></div><small>Identificação do recebedor</small></div><div style="font-size:10px;color:#526579">IDENTIFICAÇÃO DO RECIBO<br>${esc(item.id||'Prévia')}</div></div><footer style="background:${c};color:${ink};padding:18px;text-align:center"><b>Obrigado pela preferência!</b><div style="font-size:11px">Documento emitido pelo Finance IA Pro</div></footer></section>`;
       }
       function receiptsModal(editId = null) {
         const list = mine(state.receipts);
         const editing = list.find(x => x.id === editId);
         const prefs=receiptPrefs(); let logo=receiptLogo(editing ? editing.logo : prefs.logo);
         const rows = list.map(item => `<article class="v10-row" style="display:grid;gap:12px"><div><b>${esc(item.name)}</b><small>${moneyText(item.value)} • ${brDate(item.date)} • ${item.status==='active'||!item.status?'Emitido':esc(({paid:'Pago',received:'Recebido',pending:'Pendente',paused:'Pausado'})[item.status]||item.status)}</small></div><button type="button" class="primary v10-receipt-open" data-id="${esc(item.id)}">Abrir recibo</button><div class="v10-row-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="secondary v10-receipt-edit" data-id="${esc(item.id)}">Editar</button><button class="danger-button v10-delete" data-type="receipts" data-id="${esc(item.id)}">Excluir</button></div></article>`).join('');
-        openModal(`<h2>${editing?'Editar recibo':'Gerador de recibos'}</h2><form id="v10ReceiptForm" class="form-grid"><label>Recebido de<input id="v10ReceiptName" required value="${esc(editing?.name||'')}"></label><label>Recebido por (beneficiário)<input id="v10ReceiptReceiver" required value="${esc(editing ? editing.receiver||'' : prefs.receiver||state.user?.name||'')}"></label><label>Cor do recibo<input id="v10ReceiptColor" type="color" value="${receiptColor(editing?.color||prefs.color)}"></label><div style="display:flex;gap:8px;flex-wrap:wrap">${['#075b46','#1746a2','#7029a8','#17212e','#a67b29','#a32140','#087e8b'].map(c=>`<button type="button" class="receipt-swatch" data-color="${c}" aria-label="Cor ${c}" style="background:${c};width:34px;height:34px;border-radius:50%;border:1px solid #aaa"></button>`).join('')}</div><label>Logotipo opcional<input id="v10ReceiptLogo" type="file" accept="image/*"></label><button type="button" class="secondary" id="receiptRemoveLogo">Remover logotipo</button><label><input type="checkbox" id="receiptDefault"> Salvar personalização como padrão neste dispositivo</label><label>Valor<input id="v10ReceiptValue" inputmode="decimal" required value="${editing?esc(moneyText(editing.value).replace(/[^0-9,.-]/g,'')):''}"></label><label>Referente a<input id="v10ReceiptDescription" required value="${esc(editing?.description||'')}"></label><label>Data<input id="v10ReceiptDate" type="date" value="${esc(editing?.date||todayISO())}" required></label><div id="receiptLivePreview"></div><button class="primary">${editing?'Salvar alterações':'Gerar recibo'}</button>${editing?'<button type="button" id="receiptCancelEdit" class="secondary">Cancelar edição</button>':''}</form><div class="v10-list">${rows||'<div class="empty-state">Nenhum recibo cadastrado.</div>'}</div>`);
+        openModal(`<h2>${editing?'Editar recibo':'Gerador de recibos'}</h2><form id="v10ReceiptForm" class="form-grid"><label>Cliente mensal (opcional)<select id="receiptMonthlyClient"><option value="">Preenchimento manual</option>${mine(state.monthlyClients).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label><label>Recebido de<input id="v10ReceiptName" required value="${esc(editing?.name||'')}"></label><label>CPF do pagador (opcional)<input id="receiptCpf" inputmode="numeric" maxlength="14" value="${esc(cpfFormat(editing?.cpf))}"></label><label><input type="checkbox" id="receiptShowCpf" ${editing?.showCpf?'checked':''}> Exibir CPF no recibo e PDF</label><label>Recebido por (beneficiário)<input id="v10ReceiptReceiver" required value="${esc(editing ? editing.receiver||'' : prefs.receiver||state.user?.name||'')}"></label><label>Cor do recibo<input id="v10ReceiptColor" type="color" value="${receiptColor(editing?.color||prefs.color)}"></label><div style="display:flex;gap:8px;flex-wrap:wrap">${['#075b46','#1746a2','#7029a8','#17212e','#a67b29','#a32140','#087e8b'].map(c=>`<button type="button" class="receipt-swatch" data-color="${c}" aria-label="Cor ${c}" style="background:${c};width:34px;height:34px;border-radius:50%;border:1px solid #aaa"></button>`).join('')}</div><label>Logotipo opcional<input id="v10ReceiptLogo" type="file" accept="image/*"></label><button type="button" class="secondary" id="receiptRemoveLogo">Remover logotipo</button><label><input type="checkbox" id="receiptDefault"> Salvar personalização como padrão neste dispositivo</label><label>Valor<input id="v10ReceiptValue" inputmode="decimal" required value="${editing?esc(moneyText(editing.value).replace(/[^0-9,.-]/g,'')):''}"></label><label>Referente a<input id="v10ReceiptDescription" required value="${esc(editing?.description||'')}"></label><label>Data<input id="v10ReceiptDate" type="date" value="${esc(editing?.date||todayISO())}" required></label><div id="receiptLivePreview"></div><button class="primary">${editing?'Salvar alterações':'Gerar recibo'}</button>${editing?'<button type="button" id="receiptCancelEdit" class="secondary">Cancelar edição</button>':''}</form><div class="v10-list">${rows||'<div class="empty-state">Nenhum recibo cadastrado.</div>'}</div>`);
         bindV10MoneyInputs('v10ReceiptValue');
-        const formData=()=>({name:$('v10ReceiptName').value.trim(),receiver:$('v10ReceiptReceiver').value.trim(),color:receiptColor($('v10ReceiptColor').value),logo,value:numberValue($('v10ReceiptValue').value),description:$('v10ReceiptDescription').value.trim(),date:$('v10ReceiptDate').value});
+        bindCpf('receiptCpf');
+        $('receiptMonthlyClient').onchange=()=>{const c=mine(state.monthlyClients).find(x=>x.id===$('receiptMonthlyClient').value);if(c){$('v10ReceiptName').value=c.name||'';$('receiptCpf').value=cpfFormat(c.cpf);$('receiptCpf').dispatchEvent(new Event('input',{bubbles:true}));}};
+        const formData=()=>({cpf:cpfDigits($('receiptCpf').value),showCpf:$('receiptShowCpf').checked,name:$('v10ReceiptName').value.trim(),receiver:$('v10ReceiptReceiver').value.trim(),color:receiptColor($('v10ReceiptColor').value),logo,value:numberValue($('v10ReceiptValue').value),description:$('v10ReceiptDescription').value.trim(),date:$('v10ReceiptDate').value});
         const preview=()=>{$('receiptLivePreview').innerHTML=receiptMarkup({...formData(),id:editing?.id});};
         $('v10ReceiptForm').addEventListener('input',preview);
         document.querySelectorAll('.receipt-swatch').forEach(b=>b.onclick=()=>{$('v10ReceiptColor').value=b.dataset.color;preview();});
@@ -542,6 +548,7 @@
         $('v10ReceiptForm').onsubmit=async e=>{
           e.preventDefault(); const button=e.target.querySelector('button[type=submit],button.primary');
           const data=formData();
+          if(data.cpf&&!cpfValid(data.cpf))return toast('Informe um CPF válido.');
           if(!data.name||!data.receiver||!data.description||!Number.isFinite(data.value)||data.value<=0||!data.date)return toast('Preencha os dados e informe um valor positivo.');
           button.disabled=true;
           try{if($('receiptDefault').checked){try{localStorage.setItem(receiptPrefsKey(),JSON.stringify({color:data.color,receiver:data.receiver,logo:data.logo}));}catch(e){toast('Não foi possível salvar o tema padrão.');}}const item=editing?await updateItem('receipts',editing.id,data):await addItem('receipts',data);if(item)viewReceipt(item.id);}
@@ -555,7 +562,7 @@
         doc.setFillColor(c);doc.rect(0,0,210,72,'F');doc.setTextColor(ink);doc.setFontSize(13);doc.setFont('helvetica','bold');doc.text('FINANCE IA PRO',20,17);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('GESTÃO FINANCEIRA DIGITAL',20,23);if(logo){const p=doc.getImageProperties(logo), k=Math.min(22/p.width,22/p.height);doc.addImage(logo,'JPEG',166,10,p.width*k,p.height*k);}doc.setFontSize(14);doc.text('RECIBO DE PAGAMENTO',20,35);doc.setFontSize(11);doc.text(brDate(item.date),20,43);doc.setFontSize(29);doc.setFont('helvetica','bold');doc.text(moneyText(item.value).replace(/\s/g,' '),20,57);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Pagamento recebido',20,66);
         function room(h){if(y+h>270){doc.addPage();y=20;}}
         function field(label,value){room(20);doc.setFontSize(9);doc.setTextColor('#526579');doc.text(label,20,y);y+=7;doc.setFontSize(15);doc.setFont('helvetica','bold');doc.setTextColor('#142334');for(const line of doc.splitTextToSize(String(value||'Não informado'),170)){room(8);doc.text(line,20,y);y+=7;}doc.setFont('helvetica','normal');doc.setDrawColor('#dce4eb');doc.line(20,y,190,y);y+=10;}
-        field('RECEBIDO DE - PAGADOR',item.name);field('RECEBIDO POR - BENEFICIÁRIO',item.receiver);field('DESCRIÇÃO DO PAGAMENTO',item.description);
+        field('RECEBIDO DE - PAGADOR',item.name);if(item.showCpf&&cpfValid(item.cpf))field('CPF DO PAGADOR',cpfFormat(item.cpf));field('RECEBIDO POR - BENEFICIÁRIO',item.receiver);field('DESCRIÇÃO DO PAGAMENTO',item.description);
         room(22);doc.setFillColor('#f1f5f4');doc.roundedRect(20,y-5,170,20,2,2,'F');doc.setFillColor(c);doc.rect(20,y-5,2,20,'F');doc.setTextColor('#526579');doc.setFontSize(9);doc.text('VALOR TOTAL RECEBIDO',25,y+1);doc.setTextColor('#142334');doc.setFontSize(18);doc.text(moneyText(item.value).replace(/\s/g,' '),25,y+10);y+=25;
         doc.setFontSize(10);for(const line of doc.splitTextToSize('Confirmo o recebimento do valor informado neste documento, referente ao pagamento descrito acima.',170)){room(6);doc.text(line,20,y);y+=5;}y+=8;field('IDENTIFICAÇÃO DO RECEBEDOR',item.receiver);field('IDENTIFICAÇÃO DO RECIBO',item.id);room(16);doc.setFillColor(c);doc.rect(0,280,210,17,'F');doc.setTextColor(ink);doc.setFontSize(10);doc.text('Obrigado pela preferência! | Finance IA Pro',105,290,{align:'center'});
         return doc;
@@ -919,7 +926,7 @@
             </form>
           </details>
           <div class="monthly-pro-tools">
-            <input id="monthlySearch" type="search" autocomplete="off" placeholder="🔎 Pesquisar cliente, categoria ou telefone">
+            <input id="monthlySearch" type="search" autocomplete="off" placeholder="🔎 Pesquisar cliente, CPF, categoria ou telefone">
             <select id="monthlyFilter">
               <option value="all">Todos</option>
               <option value="open">Em aberto</option>
@@ -937,7 +944,7 @@
             <summary>${editing?'✏️ Editar cliente mensal':'＋ Cadastrar novo cliente mensal'}</summary>
             <form id="monthlyClientForm" class="form-grid">
               <label>Nome do cliente<input id="monthlyClientName" required value="${esc(editing?.name||'')}"></label>
-              <label>Telefone / WhatsApp<input id="monthlyClientPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
+              <label>CPF ${editing?'(opcional para cadastro antigo)':'(obrigatório)'}<input id="monthlyClientCpf" inputmode="numeric" maxlength="14" ${!editing||editing.cpf?'required':''} value="${esc(cpfFormat(editing?.cpf))}"><small>Validação dos dígitos, sem consulta à Receita Federal.</small></label><label>Telefone / WhatsApp<input id="monthlyClientPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
               <label>Data de pagamento combinado<input id="monthlyClientDay" type="date" required value="${esc(editing ? (editing.nextClosingDate || monthlyInfo(editing).closeDate.toISOString().slice(0,10)) : todayISO())}"></label>
               <label>Categoria<input id="monthlyClientCategory" value="${esc(editing?.category||'Serviços')}"></label>
               <label>Cobrança automática pelo WhatsApp<select id="monthlyWhatsappConsent"><option value="no" ${editing?.whatsappConsent!==true?'selected':''}>Desativada</option><option value="yes" ${editing?.whatsappConsent===true?'selected':''}>Ativada — cliente autorizou</option></select><small>Somente com autorização do cliente. Cobrança na data combinada e lembrete cinco dias depois, se não houver resposta ou baixa. O envio manual continua disponível.</small></label>
@@ -970,7 +977,7 @@
 
           let list=infos.filter(({client, status})=>{
             const hay=normalize(`${client.name||''} ${client.phone||''} ${client.category||''} ${client.notes||''}`);
-            return (!q||hay.includes(q)) && (filter==='all'||status===filter);
+            return (!q||hay.includes(q)||(cpfDigits(q).length>0&&/^[\d.\- ]+$/.test(q)&&cpfDigits(client.cpf).includes(cpfDigits(q)))) && (filter==='all'||status===filter);
           });
 
           list.sort((a,b)=>{
@@ -1055,8 +1062,12 @@
         $('monthlySort').onchange=renderMonthlyList;
         if($('monthlyCancelEdit'))$('monthlyCancelEdit').onclick=()=>monthlyClientsModal();
 
+        bindCpf('monthlyClientCpf');
         $('monthlyClientForm').onsubmit=async e=>{
           e.preventDefault();
+          const cpf=cpfDigits($('monthlyClientCpf').value);
+          if((!editing||editing.cpf||cpf)&&!cpfValid(cpf))return toast('Informe um CPF válido.');
+          if(cpf&&mine(state.monthlyClients).some(c=>c.id!==editing?.id&&cpfDigits(c.cpf)===cpf))return toast('CPF já cadastrado em outro cliente mensal.');
           const consent=$('monthlyWhatsappConsent').value==='yes';
           const phone=$('monthlyClientPhone').value.trim();
           const digits=phone.replace(/\D/g,'');
@@ -1066,6 +1077,7 @@
           if((consent || editing?.whatsappConsent===true) && (!cloudReady || !uid()))return toast('Conecte-se ao Firebase para alterar a autorização.');
           if(consent && (editing?.whatsappConsent!==true || String(editing?.phone||'').replace(/\D/g,'')!==digits) && !confirm('Confirma que este cliente autorizou receber fechamento e lembrete de pagamento por WhatsApp neste número?'))return;
           const data={
+            cpf,
             whatsappConsent:consent,
             whatsappConsentUpdatedAt:Date.now(),
             name:$('monthlyClientName').value.trim(),
