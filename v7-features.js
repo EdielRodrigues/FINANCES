@@ -234,7 +234,7 @@
   const renderCardsHtml=list=>list.length?list.map(x=>`<button class="record-row" data-card="${x.id}"><span>💳</span><div><b>${escapeHtml(x.name)}</b><small>Fecha dia ${x.closingDay} • Vence dia ${x.dueDay}</small></div><strong>${money(x.currentInvoice||0)}</strong></button>`).join(''):'<div class="empty-state">Nenhum cartão cadastrado.</div>';
   const renderInstallmentsHtml=list=>list.length?list.map(x=>`<button class="record-row" data-installment="${x.id}"><span>≡</span><div><b>${escapeHtml(x.description)}</b><small>${x.paid||0}/${x.total} parcelas</small></div><strong>${money(x.installmentValue)}</strong></button>`).join(''):'<div class="empty-state">Nenhum parcelamento cadastrado.</div>';
 
-  function categoryOptions(selected=''){return state.categories.filter(x=>!x.userId||x.userId===state.user?.id).map(x=>`<option ${x.name===selected?'selected':''}>${escapeHtml(x.name)}</option>`).join('')}
+  function categoryOptions(selected=''){return sharedCategoryOptions(selected,['Outros'])}
   function billFormModal(kind, existing=null){
     openModal(`<h2>${existing?'Editar':kind==='payable'?'Nova conta a pagar':'Nova conta a receber'}</h2><form id="billForm" class="form-grid">
       <label>Descrição<input id="billDescription" value="${escapeHtml(existing?.description||'')}" required></label>
@@ -374,7 +374,7 @@
   }
   function genericModal(title,type,fields){
     const list=mine(state[type]);
-    openModal(`<h2>${title}</h2><form id="advancedGenericForm" class="form-grid">${fields.map(f=>`<label>${f.label}<input id="adv_${f.key}" ${f.type?`type="${f.type}"`:''} ${f.step?`step="${f.step}"`:''} required></label>`).join('')}<button class="primary">Adicionar</button></form><div class="advanced-list">${list.length?list.map(x=>`<article class="advanced-row"><div><b>${escapeHtml(x.name||x.description||x.category||'Registro')}</b><small>${x.value!=null?money(x.value):''}${x.date?' • '+new Date(x.date+'T12:00:00').toLocaleDateString('pt-BR'):''}</small></div><button class="danger-button advanced-remove" data-id="${x.id}" data-type="${type}">Excluir</button></article>`).join(''):'<div class="empty-state">Nenhum registro.</div>'}</div>`);
+    openModal(`<h2>${title}</h2><form id="advancedGenericForm" class="form-grid">${fields.map(f=>f.key==='category'?`<label>${f.label}<select id="adv_category" required>${sharedCategoryOptions('',['Outros'])}</select></label>`:`<label>${f.label}<input id="adv_${f.key}" ${f.type?`type="${f.type}"`:''} ${f.step?`step="${f.step}"`:''} required></label>`).join('')}<button class="primary">Adicionar</button></form><div class="advanced-list">${list.length?list.map(x=>`<article class="advanced-row"><div><b>${escapeHtml(x.name||x.description||x.category||'Registro')}</b><small>${x.value!=null?money(x.value):''}${x.date?' • '+new Date(x.date+'T12:00:00').toLocaleDateString('pt-BR'):''}</small></div><button class="danger-button advanced-remove" data-id="${x.id}" data-type="${type}">Excluir</button></article>`).join(''):'<div class="empty-state">Nenhum registro.</div>'}</div>`);
     $('advancedGenericForm').onsubmit=async e=>{e.preventDefault();const item={id:crypto.randomUUID(),userId:state.user.id,createdAt:Date.now()};for(const f of fields){let v=$('adv_'+f.key).value;if(f.type==='number')v=parseBRMoney(v);item[f.key]=v}state[type].push(item);save();if(cloudReady){const{id,userId,...data}=item;await cloudDb.ref(`finance/${state.user.id}/${type}/${id}`).set(data)}genericModal(title,type,fields);toast('Registro salvo.')};
     document.querySelectorAll('.advanced-remove').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir este registro?'))return;state[type]=state[type].filter(x=>x.id!==b.dataset.id);save();if(cloudReady)await cloudDb.ref(`finance/${state.user.id}/${type}/${b.dataset.id}`).remove();genericModal(title,type,fields)});
   }
@@ -528,7 +528,7 @@
             <label>Nome / descrição<input id="aqeName" value="${escapeHtml(x.description||'')}" required></label>
             <label>Valor<input id="aqeValue" inputmode="decimal" value="${Number(x.value||0).toFixed(2).replace('.',',')}" required></label>
             <label>Vencimento<input id="aqeDate" type="date" value="${x.dueDate||''}" required></label>
-            <label>Categoria<input id="aqeCategory" value="${escapeHtml(x.category||'')}"></label>
+            <label>Categoria<select id="aqeCategory">${sharedCategoryOptions(x.category||'',['Outros'])}</select></label>
             <label>Observações<textarea id="aqeNotes">${escapeHtml(x.notes||'')}</textarea></label>
             <button class="primary">Salvar alterações</button>
             <button id="aqeCancel" class="secondary" type="button">Cancelar</button>
