@@ -345,7 +345,7 @@ function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 
 function transactionModal(type){
   if(!canUseTrialTransactions()) return paymentModal();
-  openModal(`<h2>${type==='income'?'Nova receita':'Nova despesa'}</h2><form id="transactionForm" class="form-grid"><label>Descrição<input id="txDescription" required placeholder="Ex.: Salário, mercado..." /></label><label>Valor<input id="txValue" type="text" inputmode="decimal" required placeholder="Ex.: 7.000,50" /></label><label>Categoria<select id="txCategory"><option>${type==='income'?'Salário':'Alimentação'}</option><option>${type==='income'?'Venda':'Moradia'}</option><option>${type==='income'?'Freelance':'Transporte'}</option><option>${type==='income'?'Outros':'Saúde'}</option><option>Lazer</option><option>Outros</option></select></label><label>Data<input id="txDate" type="date" value="${todayISO()}" required /></label><button class="primary" type="submit">Salvar lançamento</button></form>`);
+  openModal(`<h2>${type==='income'?'Nova receita':'Nova despesa'}</h2><form id="transactionForm" class="form-grid"><label>Descrição<input id="txDescription" required placeholder="Ex.: Salário, mercado..." /></label><label>Valor<input id="txValue" type="text" inputmode="decimal" required placeholder="Ex.: 7.000,50" /></label><label>Categoria<select id="txCategory">${categoryOptions(type,'')}</select></label><label>Data<input id="txDate" type="date" value="${todayISO()}" required /></label><button class="primary" type="submit">Salvar lançamento</button></form>`);
   const txValueInput=$('txValue');
   enableLiveMoneyMask(txValueInput);
   $('transactionForm').onsubmit=async e=>{
@@ -389,10 +389,8 @@ function goalModal(){
   }
 }
 function ownsItem(item){return Boolean(item&&state.user&&item.userId===state.user.id)}
-function transactionCategories(type){
-  return type==='income'?['Salário','Venda','Freelance','Lazer','Outros']:['Alimentação','Moradia','Transporte','Saúde','Lazer','Outros'];
-}
-function categoryOptions(type,selected){return transactionCategories(type).map(c=>`<option ${c===selected?'selected':''}>${c}</option>`).join('')}
+function sharedCategoryOptions(selected='',fallback=[]){const names=Array.isArray(state.categories)?state.categories.filter(x=>!x.userId||x.userId===state.user?.id).map(x=>String(x.name||'').trim()).filter(Boolean):[];const values=[...new Set([...(names.length?names:fallback),...(selected?[selected]:[])])];return values.map(c=>`<option value="${escapeHtml(c)}" ${c===selected?'selected':''}>${escapeHtml(c)}</option>`).join('');}
+function categoryOptions(type,selected){return sharedCategoryOptions(selected,type==='income'?['Salário','Venda','Freelance','Lazer','Outros']:['Alimentação','Moradia','Transporte','Saúde','Lazer','Outros']);}
 function openTransactionDetails(id){
   const item=state.transactions.find(t=>t.id===id);
   if(!ownsItem(item))return toast('Você não tem permissão para acessar este lançamento.');
