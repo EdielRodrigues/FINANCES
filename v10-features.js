@@ -54,22 +54,25 @@
         state[type].push(item);
         saveLocal(type);
         await cloudSet(type, item);
-        addAudit(`Criou registro em ${MODULES[type]?.label || type}`, item.id);
+        addAudit(`Criou registro em ${MODULES[type]?.label || type}`, item.id, auditDetails(type,null,item));
         return item;
       }
       async function deleteItem(type, itemId) {
+        const previous = mine(state[type]).find(x=>x.id===itemId);
         state[type] = (state[type] || []).filter(x => x.id !== itemId);
         saveLocal(type);
         await cloudRemove(type, itemId);
-        addAudit(`Excluiu registro de ${MODULES[type]?.label || type}`, itemId);
+        addAudit(`Excluiu registro de ${MODULES[type]?.label || type}`, itemId, auditDetails(type,previous,null));
       }
       async function updateItem(type, itemId, changes) {
         const item = (state[type] || []).find(x => x.id === itemId);
         if (!item) return null;
+        const previous = JSON.parse(JSON.stringify(item));
         Object.assign(item, changes, { updatedAt: Date.now() });
         saveLocal(type);
         await cloudSet(type, item);
-        addAudit(`Editou registro em ${MODULES[type]?.label || type}`, itemId);
+        const details=auditDetails(type,previous,item);
+        if(details.changes.length) addAudit(`Editou registro em ${MODULES[type]?.label || type}`, itemId,details);
         return item;
       }
       function nextMonthDate(value, fallbackDay = 1) {
@@ -85,8 +88,29 @@
         if (typeof enableLiveMoneyMask === 'function') enableLiveMoneyMask(el);
       }
       function bindV10MoneyInputs(...ids) { ids.forEach(key => bindMoneyInput($(key))); }
-      function addAudit(action, targetId = '') {
-        const item = { id: id(), userId: uid(), action, targetId, createdAt: Date.now() };
+      const auditLabels={name:'Nome',phone:'Telefone / WhatsApp',category:'Categoria',nextClosingDate:'Data de pagamento combinada',closingDay:'Dia de pagamento',whatsappConsent:'Cobrança automática',notes:'Observações',status:'Status',value:'Valor',description:'Descrição',date:'Data',dueDate:'Vencimento',entries:'Lançamentos',settlements:'Pagamentos',orderHistory:'Histórico de pedidos',email:'E-mail',receiver:'Beneficiário',totalValue:'Valor total',balance:'Saldo'};
+      const auditIgnored=/^(id|userId|createdAt|updatedAt|whatsappConsentUpdatedAt|historyMigratedAt|cpf|document|password|token|logo|url|dataUrl|file|base64)$/i;
+      function auditValue(key,v){
+        if(v==null||v==='')return 'Não informado';
+        if(typeof v==='boolean')return v?'Sim':'Não';
+        if(Array.isArray(v))return v.map(x=>auditValue('',x)).join(' • ')||'Nenhum';
+        if(typeof v==='object')return Object.entries(v).filter(([k])=>!auditIgnored.test(k)).map(([k,x])=>(auditLabels[k]||k)+': '+auditValue(k,x)).join('; ')||'Nenhum';
+        if(typeof v==='number'&&/^(value|totalValue|balance|amount|price|paidValue)$/i.test(key))return moneyText(v);
+        if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))return brDate(v);
+        return String(v).slice(0,2000);
+      }
+      function auditDetails(type,before,after){
+        const changes=[], unchanged=[];
+        for(const key of new Set([...Object.keys(before||{}),...Object.keys(after||{})])){
+          if(auditIgnored.test(key))continue;
+          const old=auditValue(key,before?.[key]), next=auditValue(key,after?.[key]);
+          const label=auditLabels[key]||key;
+          if(old!==next)changes.push({label,before:old,after:next});else if(before&&after)unchanged.push(label);
+        }
+        return {module:type,name:String(after?.name||before?.name||after?.description||before?.description||'Registro'),kind:!before?'create':!after?'delete':'edit',changes,unchanged};
+      }
+      function addAudit(action, targetId = '', details = null) {
+        const item = { id: id(), userId: uid(), action, targetId, createdAt: Date.now(), ...(details?{details}:{}) };
         state.audit = state.audit || [];
         state.audit.unshift(item);
         state.audit = state.audit.slice(0, 300);
@@ -1396,7 +1420,7 @@
       function auditModal() {
         const list=mine(state.audit).sort((a,b)=>Number(b.createdAt)-Number(a.createdAt));
         openModal(`<div class="v10-history-header"><div><h2>Histórico de atividades</h2><p class="muted">Ações sincronizadas desta conta.</p></div>${list.length?'<button id="clearAuditHistory" class="danger-button v10-history-clear">Excluir tudo</button>':''}</div>
-          <div class="v10-list">${list.length?list.map(x=>`<article class="v10-row v10-history-row"><div><b>${esc(x.action)}</b><small>${new Date(x.createdAt).toLocaleString('pt-BR')}</small></div><button type="button" class="v10-audit-delete" data-id="${x.id}" aria-label="Excluir atividade" title="Excluir">×</button></article>`).join(''):'<div class="empty-state">Nenhuma atividade registrada.</div>'}</div>`);
+          <div class="v10-list">${list.length?list.map(x=>`<article class="v10-row v10-history-row"><div><b>${esc(x.action)}</b>${x.details?`<div style="margin-top:8px;overflow-wrap:anywhere"><strong>${esc(x.details.name)}</strong>${(x.details.changes||[]).map(d=>`<div style="margin-top:8px;padding-top:6px;border-top:1px solid #ffffff20"><b>${esc(d.label)}</b>${x.details.kind!=='create'?`<small>Antes: ${esc(d.before)}</small>`:''}${x.details.kind!=='delete'?`<small>Depois: ${esc(d.after)}</small>`:''}</div>`).join('')}${x.details.unchanged?.length?`<small style="margin-top:8px">Sem alterações: ${esc(x.details.unchanged.join(', '))}</small>`:''}</div>`:'<small>Registro antigo ou ação sem detalhes gravados.</small>'}<small>${new Date(x.createdAt).toLocaleString('pt-BR')}</small></div><button type="button" class="v10-audit-delete" data-id="${x.id}" aria-label="Excluir atividade" title="Excluir">×</button></article>`).join(''):'<div class="empty-state">Nenhuma atividade registrada.</div>'}</div>`);
         document.querySelectorAll('.v10-audit-delete').forEach(btn=>btn.onclick=async()=>{
           if(!confirm('Tem certeza que quer excluir esta atividade?'))return;
           await deleteAuditItem(btn.dataset.id);
