@@ -926,7 +926,7 @@
             </form>
           </details>
           <div class="monthly-pro-tools">
-            <input id="monthlySearch" type="search" autocomplete="off" placeholder="🔎 Pesquisar cliente, CPF, categoria ou telefone">
+            <input id="monthlySearch" type="search" autocomplete="off" placeholder="🔎 Pesquisar cliente, categoria ou telefone">
             <select id="monthlyFilter">
               <option value="all">Todos</option>
               <option value="open">Em aberto</option>
@@ -944,7 +944,7 @@
             <summary>${editing?'✏️ Editar cliente mensal':'＋ Cadastrar novo cliente mensal'}</summary>
             <form id="monthlyClientForm" class="form-grid">
               <label>Nome do cliente<input id="monthlyClientName" required value="${esc(editing?.name||'')}"></label>
-              <label>CPF ${editing?'(opcional para cadastro antigo)':'(obrigatório)'}<input id="monthlyClientCpf" inputmode="numeric" maxlength="14" ${!editing||editing.cpf?'required':''} value="${esc(cpfFormat(editing?.cpf))}"><small>Validação dos dígitos, sem consulta à Receita Federal.</small></label><label>Telefone / WhatsApp<input id="monthlyClientPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
+              <label>Telefone / WhatsApp<input id="monthlyClientPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
               <label>Data de pagamento combinado<input id="monthlyClientDay" type="date" required value="${esc(editing ? (editing.nextClosingDate || monthlyInfo(editing).closeDate.toISOString().slice(0,10)) : todayISO())}"></label>
               <label>Categoria<input id="monthlyClientCategory" value="${esc(editing?.category||'Serviços')}"></label>
               <label>Cobrança automática pelo WhatsApp<select id="monthlyWhatsappConsent"><option value="no" ${editing?.whatsappConsent!==true?'selected':''}>Desativada</option><option value="yes" ${editing?.whatsappConsent===true?'selected':''}>Ativada — cliente autorizou</option></select><small>Somente com autorização do cliente. Cobrança na data combinada e lembrete cinco dias depois, se não houver resposta ou baixa. O envio manual continua disponível.</small></label>
@@ -977,7 +977,7 @@
 
           let list=infos.filter(({client, status})=>{
             const hay=normalize(`${client.name||''} ${client.phone||''} ${client.category||''} ${client.notes||''}`);
-            return (!q||hay.includes(q)||(cpfDigits(q).length>0&&/^[\d.\- ]+$/.test(q)&&cpfDigits(client.cpf).includes(cpfDigits(q)))) && (filter==='all'||status===filter);
+            return (!q||hay.includes(q)) && (filter==='all'||status===filter);
           });
 
           list.sort((a,b)=>{
@@ -1062,12 +1062,8 @@
         $('monthlySort').onchange=renderMonthlyList;
         if($('monthlyCancelEdit'))$('monthlyCancelEdit').onclick=()=>monthlyClientsModal();
 
-        bindCpf('monthlyClientCpf');
         $('monthlyClientForm').onsubmit=async e=>{
           e.preventDefault();
-          const cpf=cpfDigits($('monthlyClientCpf').value);
-          if((!editing||editing.cpf||cpf)&&!cpfValid(cpf))return toast('Informe um CPF válido.');
-          if(cpf&&mine(state.monthlyClients).some(c=>c.id!==editing?.id&&cpfDigits(c.cpf)===cpf))return toast('CPF já cadastrado em outro cliente mensal.');
           const consent=$('monthlyWhatsappConsent').value==='yes';
           const phone=$('monthlyClientPhone').value.trim();
           const digits=phone.replace(/\D/g,'');
@@ -1077,7 +1073,6 @@
           if((consent || editing?.whatsappConsent===true) && (!cloudReady || !uid()))return toast('Conecte-se ao Firebase para alterar a autorização.');
           if(consent && (editing?.whatsappConsent!==true || String(editing?.phone||'').replace(/\D/g,'')!==digits) && !confirm('Confirma que este cliente autorizou receber fechamento e lembrete de pagamento por WhatsApp neste número?'))return;
           const data={
-            cpf,
             whatsappConsent:consent,
             whatsappConsentUpdatedAt:Date.now(),
             name:$('monthlyClientName').value.trim(),
