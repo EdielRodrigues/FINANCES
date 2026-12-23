@@ -88,8 +88,8 @@
         if (typeof enableLiveMoneyMask === 'function') enableLiveMoneyMask(el);
       }
       function bindV10MoneyInputs(...ids) { ids.forEach(key => bindMoneyInput($(key))); }
-      const auditLabels={name:'Nome',phone:'Telefone / WhatsApp',category:'Categoria',nextClosingDate:'Data de pagamento combinada',closingDay:'Dia de pagamento',whatsappConsent:'Cobrança automática',notes:'Observações',status:'Status',value:'Valor',description:'Descrição',date:'Data',dueDate:'Vencimento',entries:'Lançamentos',settlements:'Pagamentos',orderHistory:'Histórico de pedidos',email:'E-mail',receiver:'Beneficiário',totalValue:'Valor total',balance:'Saldo'};
-      const auditIgnored=/^(id|userId|clientId|orderId|entryId|settlementId|createdAt|updatedAt|whatsappConsentUpdatedAt|historyMigratedAt|cpf|document|password|token|logo|url|dataUrl|file|base64)$/i;
+      const auditLabels={name:'Nome',phone:'Telefone / WhatsApp',category:'Categoria',nextClosingDate:'Data de pagamento combinada',closingDay:'Dia de pagamento',whatsappConsent:'Cobrança automática',whatsappDailyConsent:'Lembrete diário de atraso',notes:'Observações',status:'Status',value:'Valor',description:'Descrição',date:'Data',dueDate:'Vencimento',entries:'Lançamentos',settlements:'Pagamentos',orderHistory:'Histórico de pedidos',email:'E-mail',receiver:'Beneficiário',totalValue:'Valor total',balance:'Saldo'};
+      const auditIgnored=/^(id|userId|clientId|orderId|entryId|settlementId|createdAt|updatedAt|whatsappConsentUpdatedAt|whatsappDailyConsentUpdatedAt|historyMigratedAt|cpf|document|password|token|logo|url|dataUrl|file|base64)$/i;
       function auditValue(key,v){
         if(v==null||v==='')return 'Não informado';
         if(typeof v==='boolean')return v?'Sim':'Não';
@@ -971,7 +971,8 @@
               <label>Telefone / WhatsApp<input id="monthlyClientPhone" inputmode="tel" value="${esc(editing?.phone||'')}"></label>
               <label>Data de pagamento combinado<input id="monthlyClientDay" type="date" required value="${esc(editing ? (editing.nextClosingDate || monthlyInfo(editing).closeDate.toISOString().slice(0,10)) : todayISO())}"></label>
               <label>Categoria<select id="monthlyClientCategory">${sharedCategoryOptions(editing?.category||'',['Serviços','Outros'])}</select></label>
-              <label>Cobrança automática pelo WhatsApp<select id="monthlyWhatsappConsent"><option value="no" ${editing?.whatsappConsent!==true?'selected':''}>Desativada</option><option value="yes" ${editing?.whatsappConsent===true?'selected':''}>Ativada — cliente autorizou</option></select><small>Somente com autorização do cliente. Cobrança na data combinada e lembrete cinco dias depois, se não houver resposta ou baixa. O envio manual continua disponível.</small></label>
+              <label>Cobrança automática pelo WhatsApp<select id="monthlyWhatsappConsent"><option value="no" ${editing?.whatsappConsent!==true?'selected':''}>Desativada</option><option value="yes" ${editing?.whatsappConsent===true?'selected':''}>Ativada — cliente autorizou</option></select><small>Somente com autorização do cliente. Envio automático na data de pagamento combinada. O envio manual continua disponível.</small></label>
+              <label>Lembretes diários de atraso pelo WhatsApp<select id="monthlyWhatsappDailyConsent" ${editing?.whatsappConsent===true?'':'disabled'}><option value="no" ${!(editing?.whatsappConsent===true&&editing?.whatsappDailyConsent===true)?'selected':''}>Desativados</option><option value="yes" ${editing?.whatsappConsent===true&&editing?.whatsappDailyConsent===true?'selected':''}>Ativados — cliente autorizou</option></select><small>Opcional: com autorização específica, até uma mensagem por dia após o vencimento enquanto houver saldo pendente, inclusive após um mês. Desative para interromper os próximos lembretes.</small></label>
               <label>Observações<textarea id="monthlyClientNotes">${esc(editing?.notes||'')}</textarea></label>
               <button class="primary">${editing?'Salvar cliente':'Adicionar cliente mensal'}</button>
               ${editing?'<button id="monthlyCancelEdit" type="button" class="secondary">Cancelar edição</button>':''}
@@ -1029,6 +1030,7 @@
                 <div><span>Situação</span><strong>${status==='overdue'?`Atrasado ${Math.abs(days)} dia(s)`:status==='open'?(days===0?'Vence hoje':`Faltam ${Math.max(0,days)} dia(s)`):'Sem saldo aberto'}</strong></div>
               </div>
               <p class="monthly-pro-note">${c.whatsappConsent===true?'🟢 Cobrança automática autorizada':'⚪ Cobrança automática desativada'}</p>
+              <p class="monthly-pro-note">${c.whatsappConsent===true&&c.whatsappDailyConsent===true?'🟢 Lembretes diários de atraso autorizados':'⚪ Lembretes diários de atraso desativados'}</p>
               ${c.notes?`<p class="monthly-pro-note">📝 ${esc(c.notes)}</p>`:''}
               <div class="monthly-pro-actions">
                 <button class="primary monthly-open" data-id="${c.id}">Abrir conta</button>
@@ -1086,19 +1088,31 @@
         $('monthlySort').onchange=renderMonthlyList;
         if($('monthlyCancelEdit'))$('monthlyCancelEdit').onclick=()=>monthlyClientsModal();
 
+        $('monthlyWhatsappConsent').onchange=()=>{
+          const daily=$('monthlyWhatsappDailyConsent');
+          daily.disabled=$('monthlyWhatsappConsent').value!=='yes';
+          if(daily.disabled)daily.value='no';
+        };
         $('monthlyClientForm').onsubmit=async e=>{
           e.preventDefault();
           const consent=$('monthlyWhatsappConsent').value==='yes';
+          const dailyConsent=consent && $('monthlyWhatsappDailyConsent').value==='yes';
           const phone=$('monthlyClientPhone').value.trim();
           const digits=phone.replace(/\D/g,'');
           const normalized=digits.length===10||digits.length===11?'55'+digits:digits;
           if(consent && !/^55\d{10,11}$/.test(normalized))return toast('Informe um WhatsApp válido para autorizar a cobrança automática.');
           if(!/^\d{4}-\d{2}-\d{2}$/.test($('monthlyClientDay').value))return toast('Informe a data combinada.');
-          if((consent || editing?.whatsappConsent===true) && (!cloudReady || !uid()))return toast('Conecte-se ao Firebase para alterar a autorização.');
-          if(consent && (editing?.whatsappConsent!==true || String(editing?.phone||'').replace(/\D/g,'')!==digits) && !confirm('Confirma que este cliente autorizou receber fechamento e lembrete de pagamento por WhatsApp neste número?'))return;
+          if((consent || dailyConsent || editing?.whatsappConsent===true || editing?.whatsappDailyConsent===true) && (!cloudReady || !uid()))return toast('Conecte-se ao Firebase para alterar a autorização.');
+          const oldDigits=String(editing?.phone||'').replace(/\D/g,'');
+          const oldNormalized=oldDigits.length===10||oldDigits.length===11?'55'+oldDigits:oldDigits;
+          const phoneChanged=oldNormalized!==normalized;
+          if(consent && (editing?.whatsappConsent!==true || phoneChanged) && !confirm('Confirma que este cliente autorizou receber a cobrança na data combinada por WhatsApp neste número?'))return;
+          if(dailyConsent && (editing?.whatsappDailyConsent!==true || editing?.whatsappConsent!==true || phoneChanged) && !confirm('Confirma que este cliente autorizou receber até um lembrete de pagamento em atraso POR DIA neste número, enquanto houver saldo em aberto?'))return;
           const data={
             whatsappConsent:consent,
             whatsappConsentUpdatedAt:Date.now(),
+            whatsappDailyConsent:dailyConsent,
+            whatsappDailyConsentUpdatedAt:editing && editing.whatsappDailyConsent===dailyConsent && !phoneChanged ? (editing.whatsappDailyConsentUpdatedAt||null) : Date.now(),
             name:$('monthlyClientName').value.trim(),
             phone:$('monthlyClientPhone').value.trim(),
             closingDay:Number($('monthlyClientDay').value.slice(8,10)),
